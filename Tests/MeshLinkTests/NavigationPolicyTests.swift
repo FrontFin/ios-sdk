@@ -38,7 +38,7 @@ extension NavVector {
     /// "link" (default) | "sdk" | "subframe".
     func navigationSource() -> NavigationSource {
         switch source {
-        case "sdk": return .none
+        case "sdk": return .sdk
         case "subframe": return .untrusted
         default: return .link
         }
@@ -107,7 +107,7 @@ struct NavigationPolicyExtraTests {
         // A 302 inside a third-party iframe Link created keeps Link as the source.
         #expect(decide("trust://open", main: false) == .block)
         #expect(decide("trust://open", main: false, from: .untrusted) == .block)
-        #expect(decide("trust://open", main: false, from: .none) == .block)
+        #expect(decide("trust://open", main: false, from: .sdk) == .block)
     }
 
     @Test func allowsAboutSrcdocFrames() {
@@ -116,14 +116,14 @@ struct NavigationPolicyExtraTests {
 
     @Test func blocksAboutBlankInTheMainFrame() {
         #expect(decide("about:blank") == .block)
-        #expect(decide("about:blank", from: .none) == .block)
+        #expect(decide("about:blank", from: .sdk) == .block)
         #expect(decide("about:blank", main: false, from: .untrusted) == .load)
     }
 
     @Test func loadsLinkOriginInTheMainFrameOnlyWithTheSessionToken() {
         let good = "https://link.meshpay.com/?token=tok&clientId=cid"
         #expect(decide(good, from: .link) == .load)
-        #expect(decide(good, from: .none) == .load)
+        #expect(decide(good, from: .sdk) == .load)
         #expect(decide(good, from: .untrusted) == .block)
         #expect(decide("https://link.meshpay.com/?token=tok&clientId=other") == .block)
         #expect(decide("https://link.meshpay.com/") == .block)
@@ -158,9 +158,9 @@ struct NavigationPolicyExtraTests {
     @Test func opensForeignMainFrameLoadsOnlyFromLink() {
         let url = "https://www.coinbase.com/oauth/authorize"
         #expect(decide(url, from: .link) == .openExternal(url: url))
-        #expect(decide(url, from: .none) == .block)
+        #expect(decide(url, from: .sdk) == .block)
         #expect(decide(url, from: .untrusted) == .block)
-        #expect(decide("trust://open", from: .none) == .block)
+        #expect(decide("trust://open", from: .sdk) == .block)
         #expect(decide("trust://open", from: .untrusted) == .block)
     }
 
@@ -194,7 +194,7 @@ struct NavigationPolicyExtraTests {
         let url = "https://www.coinbase.com/onramp"
         #expect(NavigationPolicy.decideNewWindow(url: url, source: .link) == .openExternal(url: url))
         #expect(NavigationPolicy.decideNewWindow(url: url, source: .untrusted) == .block)
-        #expect(NavigationPolicy.decideNewWindow(url: url, source: .none) == .block)
+        #expect(NavigationPolicy.decideNewWindow(url: url, source: .sdk) == .block)
     }
 }
 

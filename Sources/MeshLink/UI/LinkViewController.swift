@@ -294,7 +294,7 @@ final class LinkViewController: UIViewController {
         guard hasCommittedMainFrame,
               let frame = action.value(forKey: "sourceFrame") as? WKFrameInfo
         else {
-            return .none
+            return .sdk
         }
         return isFromLink(frame) ? .link : .untrusted
     }

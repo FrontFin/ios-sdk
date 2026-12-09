@@ -18,7 +18,7 @@ enum NavigationSource: Equatable {
     case link
     /// No source frame, or any source before the first main-frame commit: the
     /// SDK's own load and its redirects.
-    case none
+    case sdk
     /// Everything else (an embedded frame, or a page off Link's origin).
     case untrusted
 }
