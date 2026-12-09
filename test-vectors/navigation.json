@@ -1,10 +1,12 @@
 {
-  "description": "Navigation policy vectors N1–N8 from the MFS SDK solution design (§2.6). Shared across the mobile SDKs; keep in sync. `newWindow: true` means a window.open / target=_blank request.",
+  "description": "Navigation policy vectors N1 to N9 from the MFS SDK solution design (§2.6). Shared across the mobile SDKs; keep in sync. `newWindow: true` means a window.open / target=_blank request. `source` is who started the request: \"link\" (Link's main frame, the default), \"sdk\" (no source frame, or before the first main-frame commit) or \"subframe\" (any other frame). `token` and `clientId` are the session's; a main-frame load of Link's origin must carry the same pair.",
   "linkOrigin": "https://link.meshpay.com",
+  "token": "tok",
+  "clientId": "cid",
   "vectors": [
     {
       "id": "N1",
-      "url": "https://link.meshpay.com/deposit",
+      "url": "https://link.meshpay.com/deposit?token=tok&clientId=cid",
       "isTopFrame": true,
       "expected": { "action": "load" }
     },
@@ -78,6 +80,52 @@
       "id": "N8",
       "url": "http://link.meshpay.com/",
       "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N9a",
+      "url": "about:blank",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N9b",
+      "url": "about:srcdoc",
+      "isTopFrame": false,
+      "source": "subframe",
+      "expected": { "action": "load" }
+    },
+    {
+      "id": "N9c",
+      "url": "https://link.meshpay.com/?token=other&clientId=cid",
+      "isTopFrame": true,
+      "source": "subframe",
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N9d",
+      "url": "https://link.meshpay.com/?token=other&clientId=cid",
+      "isTopFrame": true,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N9e",
+      "url": "metamask://wc?uri=abc",
+      "isTopFrame": false,
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N9f",
+      "url": "https://www.coinbase.com/onramp",
+      "newWindow": true,
+      "source": "subframe",
+      "expected": { "action": "block" }
+    },
+    {
+      "id": "N9g",
+      "url": "https://www.coinbase.com/oauth/authorize",
+      "isTopFrame": true,
+      "source": "sdk",
       "expected": { "action": "block" }
     }
   ]

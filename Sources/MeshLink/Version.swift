@@ -8,7 +8,7 @@
 // other.
 
 enum SDKVersion {
-    static let current = "1.0.1"
+    static let current = "1.0.2"
 }
 
 /// Information about the MeshLink SDK itself.

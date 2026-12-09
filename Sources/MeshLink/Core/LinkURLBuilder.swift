@@ -20,6 +20,10 @@ enum LinkURLBuilder {
         /// Origin of the Link page. Bridge messages and main-frame navigations
         /// from any other origin are treated as external.
         let origin: String
+        /// The trimmed token and client id the URL carries. A main-frame
+        /// navigation back to Link's origin must carry the same pair.
+        let token: String
+        let clientId: String
     }
 
     /// - Throws: ``LinkURLBuildError`` when `token` or `clientId` is blank.
@@ -60,7 +64,7 @@ enum LinkURLBuilder {
         let href = appendQuery(to: base, params: params)
         // `base` is one of the environment constants, so it always has an origin.
         let origin = URLOrigin.origin(of: href) ?? base
-        return Built(href: href, origin: origin)
+        return Built(href: href, origin: origin, token: trimmedToken, clientId: trimmedClientId)
     }
 
     private static func appendQuery(to base: String, params: [(String, String)]) -> String {

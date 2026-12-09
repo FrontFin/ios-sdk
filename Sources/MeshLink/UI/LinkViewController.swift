@@ -24,6 +24,7 @@ final class LinkViewController: UIViewController {
     private var loader: LoaderView?
 
     private var done = false
+    private var hasCommittedMainFrame = false
     private var closing = false
     private var chrome = LoadingChrome()
 
@@ -123,7 +124,9 @@ final class LinkViewController: UIViewController {
         // and the token must never be persisted (§2.7).
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
-        // Required for the gestureless `window.open` some on-ramps use.
+        // Link opens wallet and on-ramp hand-offs without a fresh tap (after a
+        // WalletConnect poll or a screen change). Only Link's main frame may use
+        // this: the navigation policy drops windows from every other frame.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
@@ -284,6 +287,18 @@ final class LinkViewController: UIViewController {
         return "\(scheme)://\(host):\(origin.port)"
     }
 
+    /// The only place that reads a navigation's source frame.
+    private func navigationSource(of action: WKNavigationAction) -> NavigationSource {
+        // `sourceFrame` is declared nonnull, but WebKit passes nil for loads the
+        // app starts. KVC avoids the crash a nil bridged value would cause.
+        guard hasCommittedMainFrame,
+              let frame = action.value(forKey: "sourceFrame") as? WKFrameInfo
+        else {
+            return .none
+        }
+        return isFromLink(frame) ? .link : .untrusted
+    }
+
     /// The WebView currently shows a page on Link's origin.
     private var isOnLinkOrigin: Bool {
         guard let urlString = webView?.url?.absoluteString else {
@@ -328,8 +343,15 @@ extension LinkViewController: WKNavigationDelegate {
         guard let url = navigationAction.request.url?.absoluteString else {
             return .cancel
         }
-        let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-        switch NavigationPolicy.decideNavigation(url: url, isMainFrame: isMainFrame, linkOrigin: built.origin) {
+        let source = navigationSource(of: navigationAction)
+        // No target frame means a new window. `createWebViewWith` routes it, so
+        // there is one opener.
+        guard let targetFrame = navigationAction.targetFrame else {
+            return source == .link ? .allow : .cancel
+        }
+        switch NavigationPolicy.decideNavigation(
+            url: url, isMainFrame: targetFrame.isMainFrame, source: source, link: built
+        ) {
         case .load:
             return .allow
         case .block:
@@ -364,6 +386,7 @@ extension LinkViewController: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        hasCommittedMainFrame = true
         let onLinkOrigin = isOnLinkOrigin
         updateChrome { $0.pageCommitted(onLinkOrigin: onLinkOrigin) }
     }
@@ -418,8 +441,9 @@ extension LinkViewController: WKUIDelegate {
         for navigationAction: WKNavigationAction,
         windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
+        let source = navigationSource(of: navigationAction)
         if let url = navigationAction.request.url?.absoluteString,
-           case let .openExternal(externalURL, fallbackURL) = NavigationPolicy.decideNewWindow(url: url) {
+           case let .openExternal(externalURL, fallbackURL) = NavigationPolicy.decideNewWindow(url: url, source: source) {
             openExternally(externalURL, fallbackURL: fallbackURL)
         }
         // A new window never opens inside the SDK.
