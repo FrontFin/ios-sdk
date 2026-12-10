@@ -1,7 +1,7 @@
 import Foundation
 
 /// Where a WebView navigation request goes. Covered by the shared navigation
-/// vectors N1–N8 (solution design §2.6).
+/// vectors N1 to N9 (solution design §2.6).
 enum NavigationDecision: Equatable {
     /// Load in the WebView.
     case load
@@ -10,6 +10,17 @@ enum NavigationDecision: Equatable {
     /// Hand `url` to the OS (wallet app, exchange app or browser). When opening
     /// it fails and `fallbackURL` is set, open that instead.
     case openExternal(url: String, fallbackURL: String? = nil)
+}
+
+/// Who started a navigation request.
+enum NavigationSource: Equatable {
+    /// The main frame, on Link's origin.
+    case link
+    /// No source frame, or any source before the first main-frame commit: the
+    /// SDK's own load and its redirects.
+    case sdk
+    /// Everything else (an embedded frame, or a page off Link's origin).
+    case untrusted
 }
 
 enum NavigationPolicy {
@@ -21,50 +32,62 @@ enum NavigationPolicy {
         "javascript", "data", "file", "content", "android-app", "blob", "http"
     ]
 
-    /// `about:` pages a frame may legitimately load (e.g. captcha iframes).
+    /// `about:` pages a subframe may legitimately load (e.g. captcha iframes).
     private static let allowedAboutPages: Set<String> = ["about:blank", "about:srcdoc"]
 
     /// Where a navigation request goes.
     ///
-    /// - The session's own Link origin loads in the WebView; any other `https`
-    ///   page in the main frame (OAuth, on-ramp, exchange handoff) opens
-    ///   externally, so universal links reach the wallet or exchange app.
-    /// - Subframes may load any `https` page (captcha, payment iframes).
-    /// - Custom schemes (wallet deep links) go to the OS.
+    /// - A subframe loads any `https` page (captcha, payment iframes) and
+    ///   nothing else, whoever started it. It never opens another app.
+    /// - `about:blank` and `about:srcdoc` load only in a subframe.
+    /// - The main frame loads Link's origin only when the request comes from
+    ///   Link or the SDK itself and carries this session's `token` and
+    ///   `clientId`. Another Link session cannot replace the page.
+    /// - Any other main-frame target (OAuth, on-ramp, exchange hand-off, wallet
+    ///   scheme) leaves the app, and only when Link's own page started it.
     static func decideNavigation(
         url: String,
         isMainFrame: Bool,
-        linkOrigin: String
+        source: NavigationSource,
+        link: LinkURLBuilder.Built
     ) -> NavigationDecision {
         guard let scheme = URLOrigin.scheme(of: url), !blockedSchemes.contains(scheme) else {
             return .block
         }
         if scheme == "about" {
-            return allowedAboutPages.contains(url.lowercased()) ? .load : .block
+            return !isMainFrame && allowedAboutPages.contains(url.lowercased()) ? .load : .block
         }
-        if scheme == "https" {
-            if !isMainFrame || URLOrigin.origin(of: url) == linkOrigin {
-                return .load
-            }
-            return .openExternal(url: url)
+        if !isMainFrame {
+            return scheme == "https" ? .load : .block
         }
-        return externalAppDecision(url: url, scheme: scheme)
+        if scheme == "https", URLOrigin.origin(of: url) == link.origin {
+            return source != .untrusted && carriesSession(url, link) ? .load : .block
+        }
+        return source == .link ? externalDecision(url: url, scheme: scheme) : .block
     }
 
     /// Where a `window.open()` / `target="_blank"` request goes. A new window
     /// never opens inside the SDK: `https` and wallet schemes leave the app,
-    /// anything else is dropped.
-    static func decideNewWindow(url: String) -> NavigationDecision {
-        guard let scheme = URLOrigin.scheme(of: url),
+    /// anything else is dropped. Only Link's own page may open one.
+    static func decideNewWindow(url: String, source: NavigationSource) -> NavigationDecision {
+        guard source == .link,
+              let scheme = URLOrigin.scheme(of: url),
               !blockedSchemes.contains(scheme),
               scheme != "about"
         else {
             return .block
         }
-        if scheme == "https" {
-            return .openExternal(url: url)
-        }
-        return externalAppDecision(url: url, scheme: scheme)
+        return externalDecision(url: url, scheme: scheme)
+    }
+
+    /// The URL's `token` and `clientId` are the session's.
+    private static func carriesSession(_ url: String, _ link: LinkURLBuilder.Built) -> Bool {
+        URLOrigin.queryValue(of: "token", in: url) == link.token
+            && URLOrigin.queryValue(of: "clientId", in: url) == link.clientId
+    }
+
+    private static func externalDecision(url: String, scheme: String) -> NavigationDecision {
+        scheme == "https" ? .openExternal(url: url) : externalAppDecision(url: url, scheme: scheme)
     }
 
     private static func externalAppDecision(url: String, scheme: String) -> NavigationDecision {

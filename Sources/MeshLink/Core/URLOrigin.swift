@@ -60,6 +60,29 @@ enum URLOrigin {
         return "\(scheme)://\(host)"
     }
 
+    /// Value of the first query parameter called `name`, percent-decoded with `+`
+    /// as a space (like `URLSearchParams.get`). The fragment is ignored. `nil`
+    /// when the parameter is absent or its value is not valid percent-encoding.
+    static func queryValue(of name: String, in url: String) -> String? {
+        let beforeFragment = url.prefix { $0 != "#" }
+        guard let question = beforeFragment.firstIndex(of: "?") else {
+            return nil
+        }
+        let query = beforeFragment[beforeFragment.index(after: question)...]
+        for pair in query.split(separator: "&", omittingEmptySubsequences: true) {
+            let separator = pair.firstIndex(of: "=") ?? pair.endIndex
+            guard formDecode(pair[pair.startIndex..<separator]) == name else {
+                continue
+            }
+            return formDecode(pair[separator...].dropFirst())
+        }
+        return nil
+    }
+
+    private static func formDecode(_ value: Substring) -> String? {
+        value.replacingOccurrences(of: "+", with: " ").removingPercentEncoding
+    }
+
     // The character checks below are ASCII-only, matching the shared regexes
     // (`[a-z][a-z0-9+.-]*`, `[a-z0-9.-]+`, `\d{1,5}`). Swift's `isLetter` and
     // `isNumber` are Unicode-aware and would also accept `é`, Cyrillic look-alikes

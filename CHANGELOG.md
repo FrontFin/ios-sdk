@@ -4,6 +4,13 @@ All notable changes to the Mesh Link iOS SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 1.0.2
+
+### Security
+- Only Link's own page can open other apps, the browser or new windows. Embedded frames can no longer do this.
+- Embedded frames can no longer replace the Link page with another page or Link session.
+- `about:` pages no longer load in place of Link.
+
 ## 1.0.1
 
 ### Fixed
