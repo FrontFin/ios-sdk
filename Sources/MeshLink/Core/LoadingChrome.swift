@@ -6,11 +6,10 @@ import Foundation
 ///
 /// - Loader: appears after ``Constants/loaderDelay`` unless Link's own page has
 ///   committed (it then draws its own loading state) or Link reported `loaded`.
-/// - Close button: appears after ``Constants/closeButtonDelay`` until Link
-///   reports `loaded` (Link draws its own close). A later page gets the same
-///   rule, and also shows it once it finishes without reporting `loaded`. It
-///   always shows on a foreign page or a failed navigation, so the user always
-///   has a way out.
+/// - Close button: appears after ``Constants/closeButtonDelay`` until the page
+///   on screen reports `loaded` (Link draws its own close). Each new page gets
+///   the same delay. After the first `loaded` it also shows on a foreign page
+///   or a failed navigation, so the user always has a way out.
 struct LoadingChrome: Equatable {
     private(set) var isLoaderVisible = false
     private(set) var isCloseButtonVisible = false
@@ -52,10 +51,9 @@ struct LoadingChrome: Equatable {
     }
 
     mutating func pageFinished(onLinkOrigin: Bool) {
-        updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin)
-        // Link sends `loaded` from its first script, before the page finishes.
-        if isLoaded, !isPageLoaded {
-            isCloseButtonVisible = true
+        // A page that has not reported `loaded` keeps what the close-button delay set.
+        if isPageLoaded {
+            updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin)
         }
     }
 
