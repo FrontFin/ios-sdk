@@ -65,9 +65,74 @@ struct LoadingChromeTests {
         chrome.linkLoaded()
         chrome.pageCommitted(onLinkOrigin: false)
         #expect(chrome.isCloseButtonVisible)
+        chrome.pageCommitted(onLinkOrigin: true)
+        chrome.linkLoaded()
         chrome.pageFinished(onLinkOrigin: true)
         #expect(!chrome.isCloseButtonVisible)
         #expect(!chrome.isLoaderVisible)
+    }
+
+    @Test func newLinkPageThatNeverLoadsShowsCloseButtonAfterDelay() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        // Link reloads and the new page never boots.
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        chrome.pageFinished(onLinkOrigin: true)
+        #expect(!chrome.isCloseButtonVisible)
+        chrome.closeButtonDelayElapsed()
+        #expect(chrome.isCloseButtonVisible)
+        #expect(!chrome.isLoaderVisible)
+        #expect(chrome.isLoaded)
+
+        chrome.linkLoaded()
+        #expect(!chrome.isCloseButtonVisible)
+    }
+
+    @Test func slowNewLinkPageAfterLoadShowsCloseButtonAfterDelay() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        #expect(!chrome.isCloseButtonVisible)
+        chrome.closeButtonDelayElapsed()
+        #expect(chrome.isCloseButtonVisible)
+
+        chrome.linkLoaded()
+        chrome.pageFinished(onLinkOrigin: true)
+        chrome.closeButtonDelayElapsed()
+        #expect(!chrome.isCloseButtonVisible)
+    }
+
+    @Test func newLinkPageThatFinishesAfterDelayKeepsCloseButton() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        chrome.closeButtonDelayElapsed()
+        chrome.pageFinished(onLinkOrigin: true)
+        #expect(chrome.isCloseButtonVisible)
+    }
+
+    @Test func reloadedLinkPageThatLoadsNeverShowsCloseButton() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        #expect(!chrome.isCloseButtonVisible)
+        chrome.linkLoaded()
+        chrome.pageFinished(onLinkOrigin: true)
+        #expect(!chrome.isCloseButtonVisible)
+
+        // Link reports `loaded` after the page finished, within the delay.
+        var late = LoadingChrome()
+        late.linkLoaded()
+        late.navigationStarted()
+        late.pageCommitted(onLinkOrigin: true)
+        late.pageFinished(onLinkOrigin: true)
+        #expect(!late.isCloseButtonVisible)
+        late.linkLoaded()
+        #expect(!late.isCloseButtonVisible)
     }
 
     @Test func failedNavigationAfterLoadKeepsCloseButtonUntilNextNavigation() {

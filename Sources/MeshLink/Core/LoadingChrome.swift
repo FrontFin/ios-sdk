@@ -6,14 +6,17 @@ import Foundation
 ///
 /// - Loader: appears after ``Constants/loaderDelay`` unless Link's own page has
 ///   committed (it then draws its own loading state) or Link reported `loaded`.
-/// - Close button: appears after ``Constants/closeButtonDelay`` until Link
-///   reports `loaded` (Link draws its own close). After that it shows only on a
-///   foreign page or a failed navigation, so the user always has a way out.
+/// - Close button: appears after ``Constants/closeButtonDelay`` until the page
+///   on screen reports `loaded` (Link draws its own close). Each new page gets
+///   the same delay. After the first `loaded` it also shows on a foreign page
+///   or a failed navigation, so the user always has a way out.
 struct LoadingChrome: Equatable {
     private(set) var isLoaderVisible = false
     private(set) var isCloseButtonVisible = false
-    /// Link reported `loaded` over the bridge.
+    /// Link reported `loaded` over the bridge at least once this session.
     private(set) var isLoaded = false
+    /// The page on screen reported `loaded`. A new page clears it.
+    private var isPageLoaded = false
 
     private var isLinkPageCommitted = false
     private var isNavigationFailed = false
@@ -26,7 +29,7 @@ struct LoadingChrome: Equatable {
     }
 
     mutating func closeButtonDelayElapsed() {
-        if !isEnded, !isLoaded {
+        if !isEnded, !isPageLoaded {
             isCloseButtonVisible = true
         }
     }
@@ -39,6 +42,7 @@ struct LoadingChrome: Equatable {
     /// A top-frame page committed. `onLinkOrigin` is false for a foreign page,
     /// an error page or no URL.
     mutating func pageCommitted(onLinkOrigin: Bool) {
+        isPageLoaded = false
         if onLinkOrigin {
             isLinkPageCommitted = true
             isLoaderVisible = false
@@ -47,11 +51,15 @@ struct LoadingChrome: Equatable {
     }
 
     mutating func pageFinished(onLinkOrigin: Bool) {
-        updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin)
+        // A page that has not reported `loaded` keeps what the close-button delay set.
+        if isPageLoaded {
+            updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin)
+        }
     }
 
     mutating func linkLoaded() {
         isLoaded = true
+        isPageLoaded = true
         isNavigationFailed = false
         isLoaderVisible = false
         isCloseButtonVisible = false
