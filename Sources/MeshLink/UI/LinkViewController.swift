@@ -220,6 +220,11 @@ final class LinkViewController: UIViewController {
         loaderWork = schedule(after: Constants.loaderDelay) { [weak self] in
             self?.updateChrome { $0.loaderDelayElapsed() }
         }
+        startCloseButtonTimer()
+    }
+
+    private func startCloseButtonTimer() {
+        cancel(&closeButtonWork)
         closeButtonWork = schedule(after: Constants.closeButtonDelay) { [weak self] in
             self?.updateChrome { $0.closeButtonDelayElapsed() }
         }
@@ -389,6 +394,10 @@ extension LinkViewController: WKNavigationDelegate {
         hasCommittedMainFrame = true
         let onLinkOrigin = isOnLinkOrigin
         updateChrome { $0.pageCommitted(onLinkOrigin: onLinkOrigin) }
+        // A page after `loaded` gets the same close-button delay as the first load.
+        if chrome.isLoaded {
+            startCloseButtonTimer()
+        }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
