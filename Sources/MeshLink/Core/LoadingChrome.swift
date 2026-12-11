@@ -48,11 +48,15 @@ struct LoadingChrome: Equatable {
             isLinkPageCommitted = true
             isLoaderVisible = false
         }
-        updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin, pageFinished: false)
+        updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin)
     }
 
     mutating func pageFinished(onLinkOrigin: Bool) {
-        updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin, pageFinished: true)
+        updateCloseButtonAfterLoad(onLinkOrigin: onLinkOrigin)
+        // Link sends `loaded` from its first script, before the page finishes.
+        if isLoaded, !isPageLoaded {
+            isCloseButtonVisible = true
+        }
     }
 
     mutating func linkLoaded() {
@@ -75,11 +79,9 @@ struct LoadingChrome: Equatable {
         isLoaderVisible = false
     }
 
-    /// Link sends `loaded` from its first script, which runs before the page
-    /// finishes, so a finished page without it did not start.
-    private mutating func updateCloseButtonAfterLoad(onLinkOrigin: Bool, pageFinished: Bool) {
+    private mutating func updateCloseButtonAfterLoad(onLinkOrigin: Bool) {
         if isLoaded {
-            isCloseButtonVisible = isNavigationFailed || !onLinkOrigin || (pageFinished && !isPageLoaded)
+            isCloseButtonVisible = isNavigationFailed || !onLinkOrigin
         }
     }
 }

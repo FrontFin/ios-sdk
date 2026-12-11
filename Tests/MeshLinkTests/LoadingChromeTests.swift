@@ -101,6 +101,7 @@ struct LoadingChromeTests {
 
         chrome.linkLoaded()
         chrome.pageFinished(onLinkOrigin: true)
+        chrome.closeButtonDelayElapsed()
         #expect(!chrome.isCloseButtonVisible)
     }
 
