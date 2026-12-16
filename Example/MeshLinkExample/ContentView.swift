@@ -57,6 +57,7 @@ struct ContentView: View {
                 }
             }
             .navigationTitle("Mesh Link iOS")
+            .navigationBarTitleDisplayMode(.inline)
             .meshLink(
                 isPresented: $showLink,
                 token: token,
@@ -83,8 +84,8 @@ struct ContentView: View {
 }
 
 extension Color {
-    /// Mesh brand ("wordmark") yellow — `#F8FF4D`.
-    static let meshYellow = Color(red: 0xF8 / 255, green: 0xFF / 255, blue: 0x4D / 255)
+    /// Mesh brand ("wordmark") yellow — `#F9FF4D`.
+    static let meshYellow = Color(red: 0xF9 / 255, green: 0xFF / 255, blue: 0x4D / 255)
 }
 
 /// A text field with a trailing "✕" button that clears it while it has content.
