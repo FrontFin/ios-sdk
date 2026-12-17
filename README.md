@@ -160,10 +160,11 @@ default:
 `LinkFailureReason.rampKycRequired` (`"RAMP.KYC_REQUIRED"`). The name is the code
 in lower camel case.
 
-Every field but `status` is optional. An older Link sends none of them, and
-sessions the SDK closes itself (the native close button, `close()` when Link does
-not answer, your app dismissing Link) end with only `status: .canceled`. A field
-Link sends with the wrong type, or empty, is `nil`.
+Every field but `status` is optional. An older Link sends none of them. The
+native close button and `session.close()` ask Link to close, and Link's answer
+carries the full summary, so read `outcome` there too. If Link does not answer
+within 1 s, or your app dismisses Link, the session ends with only
+`status: .canceled`. A field Link sends with the wrong type, or empty, is `nil`.
 
 `status`: `success` means the user completed the target action. Anything else,
 including a session that ends with no status, is `canceled`. `succeeded`,

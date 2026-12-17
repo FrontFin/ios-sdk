@@ -34,10 +34,12 @@ public struct LinkExitStatus: RawRepresentable, Hashable, Sendable, CustomString
 /// Passed to `onExit` when the session ends normally.
 ///
 /// `status` is always set. Every other field is optional: an older Link, Link's
-/// boot error screen, the OAuth callback and closes the SDK starts itself (the
-/// native close button, ``LinkSession/close()`` when Link doesn't answer, the
-/// host dismissing Link) send fewer of them, or none. A field Link sent with the
-/// wrong type, or as an empty string, is left `nil`.
+/// boot error screen and the OAuth callback send fewer of them, or none. The
+/// native close button and ``LinkSession/close()`` ask Link to close, and Link's
+/// answer carries the full summary. Only when Link doesn't answer within one
+/// second, or the host dismisses Link, does the SDK end the session itself, with
+/// `status` `canceled` and nothing else. A field Link sent with the wrong type, or
+/// as an empty string, is left `nil`.
 ///
 /// `outcome`, `flow` and `failureReason` are plain strings, not enums: Link may
 /// add values, and an unknown value reaches you unchanged. Compare them with

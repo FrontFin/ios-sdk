@@ -103,7 +103,7 @@ private func describe(_ summary: LinkExitSummary) -> String {
     case LinkExitOutcome.canceled?: "Canceled by the user"
     case LinkExitOutcome.failed?: "Failed"
     case let other?: "Unknown outcome \"\(other)\""
-    case nil: "No outcome (older Link, or closed by the SDK)"
+    case nil: "No outcome (older Link, or Link did not answer the close)"
     }
     var lines = ["Exit: \(meaning)", "status: \(summary.status.rawValue)"]
     let fields: [(String, String?)] = [
