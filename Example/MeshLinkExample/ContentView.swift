@@ -122,7 +122,7 @@ private func describe(_ summary: LinkExitSummary) -> String {
         lines.append("verifyResult.address: \(proof.address)")
         lines.append("verifyResult.message: \(proof.message)")
         lines.append("verifyResult.signedMessageHash: \(proof.signedMessageHash)")
-        lines.append("verifyResult.timeStamp: \(Int64(proof.timeStamp)) (\(proof.date.formatted()))")
+        lines.append("verifyResult.timeStamp: \(proof.timeStamp.formatted(.number.grouping(.never))) (\(proof.date.formatted()))")
         lines.append("verifyResult.isVerified: \(proof.isVerified)")
     }
     return lines.joined(separator: "\n")
