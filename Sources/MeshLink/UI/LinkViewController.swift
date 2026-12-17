@@ -32,6 +32,7 @@ final class LinkViewController: UIViewController {
     private var graceWork: DispatchWorkItem?
     private var closeButtonWork: DispatchWorkItem?
     private var loaderWork: DispatchWorkItem?
+    private var livenessWork: DispatchWorkItem?
 
     init(built: LinkURLBuilder.Built, isDark: Bool, onOutcome: @escaping (LinkOutcome) -> Void) {
         self.built = built
@@ -230,6 +231,27 @@ final class LinkViewController: UIViewController {
         }
     }
 
+    /// Link cannot close itself when its page is frozen. Every few seconds we run a
+    /// tiny script. No answer before the next check shows the native close; an
+    /// answer hides it again.
+    private func checkLinkResponds() {
+        var answered = false
+        webView?.evaluateJavaScript("true") { [weak self] _, _ in
+            // Any answer counts, also an error: a frozen page never answers.
+            answered = true
+            self?.updateChrome { $0.linkResponds() }
+        }
+        livenessWork = schedule(after: Constants.livenessInterval) { [weak self] in
+            guard let self, !self.done else { return }
+            if !answered { self.updateChrome { $0.linkStopped() } }
+            self.checkLinkResponds()
+        }
+    }
+
+    private func stopLivenessCheck() {
+        cancel(&livenessWork)
+    }
+
     private func schedule(after seconds: TimeInterval, _ block: @escaping () -> Void) -> DispatchWorkItem {
         let work = DispatchWorkItem(block: block)
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
@@ -269,6 +291,7 @@ final class LinkViewController: UIViewController {
         cancel(&graceWork)
         cancel(&closeButtonWork)
         cancel(&loaderWork)
+        stopLivenessCheck()
         updateChrome { $0.ended() }
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: scriptHandlerName)
         webView?.navigationDelegate = nil
@@ -331,6 +354,8 @@ extension LinkViewController: WKScriptMessageHandler {
             cancel(&closeButtonWork)
             cancel(&loaderWork)
             updateChrome { $0.linkLoaded() }
+            stopLivenessCheck()
+            checkLinkResponds()
             webView?.evaluateJavaScript(ScriptBuilder.sdkSpecsScript(version: SDKVersion.current), completionHandler: nil)
         case nil:
             break
@@ -392,6 +417,8 @@ extension LinkViewController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         hasCommittedMainFrame = true
+        // The check restarts when the new page reports `loaded`.
+        stopLivenessCheck()
         let onLinkOrigin = isOnLinkOrigin
         updateChrome { $0.pageCommitted(onLinkOrigin: onLinkOrigin) }
         // A page after `loaded` gets the same close-button delay as the first load.

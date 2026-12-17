@@ -34,6 +34,11 @@ enum Constants {
     /// Matches the React Native SDK's `LOADER_DELAY_MS`.
     static let loaderDelay: TimeInterval = 1
 
+    /// How often the SDK checks that a loaded page responds. A check with no
+    /// answer by the next one shows the native close, so a frozen page gets it
+    /// after 5 to 10 seconds. Same 5 seconds Android uses to call an app frozen.
+    static let livenessInterval: TimeInterval = 5
+
     /// Background shown behind the WebView while Link loads, per resolved theme.
     enum BackgroundColor {
         static let darkHex = "#0E0D0D"

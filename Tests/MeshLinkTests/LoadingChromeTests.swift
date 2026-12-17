@@ -159,4 +159,89 @@ struct LoadingChromeTests {
         #expect(!chrome.isLoaderVisible)
         #expect(!chrome.isCloseButtonVisible)
     }
+
+    // MARK: - Stopped page
+
+    @Test func stoppedPageShowsCloseButtonAndRecoveryHidesIt() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkStopped()
+        #expect(chrome.isCloseButtonVisible)
+        #expect(!chrome.isLinkResponding)
+        chrome.linkResponds()
+        #expect(!chrome.isCloseButtonVisible)
+        #expect(chrome.isLinkResponding)
+    }
+
+    @Test func stoppedBeforeLoadedHasNoEffect() {
+        var chrome = LoadingChrome()
+        chrome.linkStopped()
+        #expect(!chrome.isCloseButtonVisible)
+        #expect(chrome.isLinkResponding)
+    }
+
+    @Test func newPageCommitClearsStoppedState() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkStopped()
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        #expect(chrome.isLinkResponding)
+        #expect(!chrome.isCloseButtonVisible)
+    }
+
+    @Test func linkLoadedClearsStoppedState() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkStopped()
+        chrome.linkLoaded()
+        #expect(chrome.isLinkResponding)
+        #expect(!chrome.isCloseButtonVisible)
+    }
+
+    @Test func endedBlocksStoppedCloseButton() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.ended()
+        chrome.linkStopped()
+        #expect(!chrome.isCloseButtonVisible)
+        #expect(chrome.isLinkResponding)
+    }
+
+    @Test func respondingPageKeepsCloseButtonHidden() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkResponds()
+        chrome.linkResponds()
+        #expect(!chrome.isCloseButtonVisible)
+    }
+
+    @Test func pageFinishedWhileStoppedKeepsCloseButton() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkStopped()
+        chrome.pageFinished(onLinkOrigin: true)
+        #expect(chrome.isCloseButtonVisible)
+    }
+
+    @Test func lateAnswerFromOldPageKeepsCloseButtonOnNewPage() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkStopped()
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        chrome.closeButtonDelayElapsed()
+        #expect(chrome.isCloseButtonVisible)
+        chrome.linkResponds()
+        #expect(chrome.isCloseButtonVisible)
+    }
+
+    @Test func recoveryAfterFailedNavigationKeepsCloseButton() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.navigationFailedAfterLoad()
+        chrome.linkStopped()
+        chrome.linkResponds()
+        #expect(chrome.isCloseButtonVisible)
+    }
 }
