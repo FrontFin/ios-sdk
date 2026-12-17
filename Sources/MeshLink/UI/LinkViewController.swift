@@ -27,15 +27,12 @@ final class LinkViewController: UIViewController {
     private var hasCommittedMainFrame = false
     private var closing = false
     private var chrome = LoadingChrome()
-    private var heartbeat = PageHeartbeat()
-    /// Link's last known scene. A full-screen cover can leave the view with no window.
-    private weak var linkScene: UIWindowScene?
 
     private var loadWork: DispatchWorkItem?
     private var graceWork: DispatchWorkItem?
     private var closeButtonWork: DispatchWorkItem?
     private var loaderWork: DispatchWorkItem?
-    private var heartbeatWork: DispatchWorkItem?
+    private var livenessWork: DispatchWorkItem?
 
     init(built: LinkURLBuilder.Built, isDark: Bool, onOutcome: @escaping (LinkOutcome) -> Void) {
         self.built = built
@@ -59,7 +56,6 @@ final class LinkViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = ThemeColor.background(isDark: isDark)
-        observeLifecycle()
 
         guard let url = URL(string: built.href) else {
             // href is form-encoded and well-formed; this is unreachable.
@@ -84,11 +80,6 @@ final class LinkViewController: UIViewController {
         startLoadTimer()
         startChromeTimers()
         webView.load(URLRequest(url: url))
-    }
-
-    override func viewIsAppearing(_ animated: Bool) {
-        super.viewIsAppearing(animated)
-        linkScene = view.window?.windowScene
     }
 
     /// The host dismissed Link, or something below it (logout swapping the UI, a
@@ -240,134 +231,25 @@ final class LinkViewController: UIViewController {
         }
     }
 
-    /// Pings the loaded page on a repeating timer. A page that blocks its main
-    /// thread never answers, and Link's own close cannot run then.
-    private func startHeartbeat() {
-        // Trust the live state here, in case a notification was missed.
-        if isInBackground {
-            // Also cancels a tick that is still queued from the last page.
-            pauseHeartbeat()
-        } else {
-            _ = heartbeat.resume()
+    /// Link cannot close itself when its page is frozen. Every few seconds we run a
+    /// tiny script. No answer before the next check shows the native close; an
+    /// answer hides it again.
+    private func checkLinkResponds() {
+        var answered = false
+        webView?.evaluateJavaScript("true") { [weak self] _, _ in
+            // Any answer counts, also an error: a frozen page never answers.
+            answered = true
+            self?.updateChrome { $0.linkResponds() }
         }
-        if heartbeat.start() {
-            scheduleHeartbeatTick()
-        }
-    }
-
-    private func scheduleHeartbeatTick() {
-        cancel(&heartbeatWork)
-        heartbeatWork = schedule(after: Constants.heartbeatInterval) { [weak self] in
-            self?.heartbeatTick()
+        livenessWork = schedule(after: Constants.livenessInterval) { [weak self] in
+            guard let self, !self.done else { return }
+            if !answered { self.updateChrome { $0.linkStopped() } }
+            self.checkLinkResponds()
         }
     }
 
-    private func stopHeartbeat() {
-        cancel(&heartbeatWork)
-        heartbeat.stop()
-    }
-
-    private var currentScene: UIWindowScene? {
-        view.window?.windowScene ?? linkScene
-    }
-
-    /// Link's scene is in the background. With no scene, the app state decides.
-    private var isInBackground: Bool {
-        if let scene = currentScene {
-            return scene.activationState == .background
-        }
-        return UIApplication.shared.applicationState == .background
-    }
-
-    /// iOS suspends the web content process in the background, so a ping cannot
-    /// return there. The heartbeat pauses in the background and resumes in the
-    /// foreground. On an iPad with many windows, only Link's scene can go to the
-    /// background, so the scene notifications decide. The app notifications are
-    /// the fallback when Link has no scene. All arrive on the main thread, and
-    /// the system removes these observers when the controller is released.
-    private func observeLifecycle() {
-        let center = NotificationCenter.default
-        center.addObserver(
-            self, selector: #selector(sceneDidEnterBackground(_:)),
-            name: UIScene.didEnterBackgroundNotification, object: nil)
-        center.addObserver(
-            self, selector: #selector(sceneWillEnterForeground(_:)),
-            name: UIScene.willEnterForegroundNotification, object: nil)
-        center.addObserver(
-            self, selector: #selector(appDidEnterBackground),
-            name: UIApplication.didEnterBackgroundNotification, object: nil)
-        center.addObserver(
-            self, selector: #selector(appWillEnterForeground),
-            name: UIApplication.willEnterForegroundNotification, object: nil)
-    }
-
-    @objc private func sceneDidEnterBackground(_ notification: Notification) {
-        if isLinkScene(notification) {
-            pauseHeartbeat()
-        }
-    }
-
-    @objc private func sceneWillEnterForeground(_ notification: Notification) {
-        if isLinkScene(notification) {
-            resumeHeartbeat()
-        }
-    }
-
-    @objc private func appDidEnterBackground() {
-        if currentScene == nil {
-            pauseHeartbeat()
-        }
-    }
-
-    @objc private func appWillEnterForeground() {
-        if currentScene == nil {
-            resumeHeartbeat()
-        }
-    }
-
-    private func isLinkScene(_ notification: Notification) -> Bool {
-        (notification.object as? UIScene) === currentScene
-    }
-
-    private func pauseHeartbeat() {
-        if heartbeat.pause() {
-            cancel(&heartbeatWork)
-        }
-    }
-
-    private func resumeHeartbeat() {
-        guard !done else {
-            return
-        }
-        if heartbeat.resume() {
-            scheduleHeartbeatTick()
-        }
-    }
-
-    private func heartbeatTick() {
-        guard !done else {
-            return
-        }
-        switch heartbeat.tick() {
-        case .sendPing(let id):
-            webView?.evaluateJavaScript("true;") { [weak self] _, _ in
-                // A blocked page never completes the call, so even an error means it is not stuck.
-                // The completion handler runs on the main thread.
-                MainActor.assumeIsolated { self?.heartbeatPong(id: id) }
-            }
-        case .markUnresponsive:
-            updateChrome { $0.pageUnresponsive() }
-        }
-        scheduleHeartbeatTick()
-    }
-
-    private func heartbeatPong(id: Int) {
-        guard !done else {
-            return
-        }
-        if heartbeat.pong(id: id) {
-            updateChrome { $0.pageResponsive() }
-        }
+    private func stopLivenessCheck() {
+        cancel(&livenessWork)
     }
 
     private func schedule(after seconds: TimeInterval, _ block: @escaping () -> Void) -> DispatchWorkItem {
@@ -409,7 +291,7 @@ final class LinkViewController: UIViewController {
         cancel(&graceWork)
         cancel(&closeButtonWork)
         cancel(&loaderWork)
-        stopHeartbeat()
+        stopLivenessCheck()
         updateChrome { $0.ended() }
         webView?.configuration.userContentController.removeScriptMessageHandler(forName: scriptHandlerName)
         webView?.navigationDelegate = nil
@@ -472,7 +354,8 @@ extension LinkViewController: WKScriptMessageHandler {
             cancel(&closeButtonWork)
             cancel(&loaderWork)
             updateChrome { $0.linkLoaded() }
-            startHeartbeat()
+            stopLivenessCheck()
+            checkLinkResponds()
             webView?.evaluateJavaScript(ScriptBuilder.sdkSpecsScript(version: SDKVersion.current), completionHandler: nil)
         case nil:
             break
@@ -534,8 +417,8 @@ extension LinkViewController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         hasCommittedMainFrame = true
-        // The heartbeat restarts when the new page reports `loaded`.
-        stopHeartbeat()
+        // The check restarts when the new page reports `loaded`.
+        stopLivenessCheck()
         let onLinkOrigin = isOnLinkOrigin
         updateChrome { $0.pageCommitted(onLinkOrigin: onLinkOrigin) }
         // A page after `loaded` gets the same close-button delay as the first load.

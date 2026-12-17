@@ -160,67 +160,79 @@ struct LoadingChromeTests {
         #expect(!chrome.isCloseButtonVisible)
     }
 
-    // MARK: - Unresponsive page
+    // MARK: - Stopped page
 
-    @Test func unresponsivePageShowsCloseButtonAndRecoveryHidesIt() {
+    @Test func stoppedPageShowsCloseButtonAndRecoveryHidesIt() {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
-        chrome.pageUnresponsive()
+        chrome.linkStopped()
         #expect(chrome.isCloseButtonVisible)
-        #expect(!chrome.isPageResponsive)
-        chrome.pageResponsive()
+        #expect(!chrome.isLinkResponding)
+        chrome.linkResponds()
         #expect(!chrome.isCloseButtonVisible)
-        #expect(chrome.isPageResponsive)
+        #expect(chrome.isLinkResponding)
     }
 
-    @Test func unresponsiveBeforeLoadedHasNoEffect() {
+    @Test func stoppedBeforeLoadedHasNoEffect() {
         var chrome = LoadingChrome()
-        chrome.pageUnresponsive()
+        chrome.linkStopped()
         #expect(!chrome.isCloseButtonVisible)
-        #expect(chrome.isPageResponsive)
+        #expect(chrome.isLinkResponding)
     }
 
-    @Test func newPageCommitClearsUnresponsiveState() {
+    @Test func newPageCommitClearsStoppedState() {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
-        chrome.pageUnresponsive()
+        chrome.linkStopped()
         chrome.navigationStarted()
         chrome.pageCommitted(onLinkOrigin: true)
-        #expect(chrome.isPageResponsive)
+        #expect(chrome.isLinkResponding)
         #expect(!chrome.isCloseButtonVisible)
     }
 
-    @Test func linkLoadedClearsUnresponsiveState() {
+    @Test func linkLoadedClearsStoppedState() {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
-        chrome.pageUnresponsive()
+        chrome.linkStopped()
         chrome.linkLoaded()
-        #expect(chrome.isPageResponsive)
+        #expect(chrome.isLinkResponding)
         #expect(!chrome.isCloseButtonVisible)
     }
 
-    @Test func endedBlocksUnresponsiveCloseButton() {
+    @Test func endedBlocksStoppedCloseButton() {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
         chrome.ended()
-        chrome.pageUnresponsive()
+        chrome.linkStopped()
         #expect(!chrome.isCloseButtonVisible)
-        #expect(chrome.isPageResponsive)
+        #expect(chrome.isLinkResponding)
     }
 
     @Test func respondingPageKeepsCloseButtonHidden() {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
-        chrome.pageResponsive()
-        chrome.pageResponsive()
+        chrome.linkResponds()
+        chrome.linkResponds()
         #expect(!chrome.isCloseButtonVisible)
     }
 
-    @Test func pageFinishedWhileUnresponsiveKeepsCloseButton() {
+    @Test func pageFinishedWhileStoppedKeepsCloseButton() {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
-        chrome.pageUnresponsive()
+        chrome.linkStopped()
         chrome.pageFinished(onLinkOrigin: true)
+        #expect(chrome.isCloseButtonVisible)
+    }
+
+    @Test func lateAnswerFromOldPageKeepsCloseButtonOnNewPage() {
+        var chrome = LoadingChrome()
+        chrome.linkLoaded()
+        chrome.linkStopped()
+        chrome.navigationStarted()
+        chrome.pageCommitted(onLinkOrigin: true)
+        chrome.closeButtonDelayElapsed()
+        #expect(chrome.isCloseButtonVisible)
+        chrome.linkResponds()
         #expect(chrome.isCloseButtonVisible)
     }
 
@@ -228,8 +240,8 @@ struct LoadingChromeTests {
         var chrome = LoadingChrome()
         chrome.linkLoaded()
         chrome.navigationFailedAfterLoad()
-        chrome.pageUnresponsive()
-        chrome.pageResponsive()
+        chrome.linkStopped()
+        chrome.linkResponds()
         #expect(chrome.isCloseButtonVisible)
     }
 }
