@@ -11,16 +11,20 @@
 /// }
 /// ```
 ///
-/// None of these is proof of payment: confirm money movement server-side.
+/// `succeeded`, `withdrawalRequested` and `verified` come only with status
+/// `success`. None of these is proof of payment: confirm money movement
+/// server-side.
 public enum LinkExitOutcome {
-    /// Deposit (or read-only) flow succeeded.
+    /// Deposit or read-only flow succeeded, or a success before the flow was
+    /// known.
     public static let succeeded = "succeeded"
     /// Withdrawal flow succeeded: the withdrawal was requested.
     public static let withdrawalRequested = "withdrawal_requested"
     /// Verify flow succeeded. ``LinkExitSummary/verifyResult`` may carry the proof.
     public static let verified = "verified"
     /// Money may have moved, but the result is unknown. Read the transfer by
-    /// ``LinkExitSummary/transferId``, or wait for its webhook.
+    /// ``LinkExitSummary/transferId``, or wait for its webhook. Comes with
+    /// status `success` or `canceled`.
     public static let pending = "pending"
     /// The user closed Link.
     public static let canceled = "canceled"

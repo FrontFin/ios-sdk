@@ -120,7 +120,10 @@ private func describe(_ summary: LinkExitSummary) -> String {
     }
     if let proof = summary.verifyResult {
         lines.append("verifyResult.address: \(proof.address)")
-        lines.append("verifyResult.timeStamp: \(proof.date.formatted())")
+        lines.append("verifyResult.message: \(proof.message)")
+        lines.append("verifyResult.signedMessageHash: \(proof.signedMessageHash)")
+        lines.append("verifyResult.timeStamp: \(Int64(proof.timeStamp)) (\(proof.date.formatted()))")
+        lines.append("verifyResult.isVerified: \(proof.isVerified)")
     }
     return lines.joined(separator: "\n")
 }

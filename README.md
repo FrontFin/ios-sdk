@@ -125,16 +125,16 @@ shown.
 | `step` | `String?` | The last Link screen, e.g. `"preview.submittingWallet"`. |
 | `failureReason` | `String?` | Why it failed or was canceled (`LinkFailureReason`). |
 | `transferId` | `String?` | The transfer the session points at, when it has one. |
-| `verifyResult` | `LinkVerifyResult?` | Verify flow proof: `address`, `message`, `signedMessageHash`, `timeStamp` (epoch ms; `date` as a `Date`), `isVerified`. |
+| `verifyResult` | `LinkVerifyResult?` | Verify flow proof: `address`, `message`, `signedMessageHash` (the wallet's signature), `timeStamp` (when Link saw it verified, epoch ms; `date` as a `Date`), `isVerified` (always `true`). |
 
 `outcome` values (`LinkExitOutcome`):
 
 | Constant | Value | Meaning |
 | --- | --- | --- |
-| `.succeeded` | `"succeeded"` | Deposit (or read-only) flow succeeded. |
+| `.succeeded` | `"succeeded"` | Deposit or read-only flow succeeded (also a success before the flow was known). |
 | `.withdrawalRequested` | `"withdrawal_requested"` | Withdrawal flow succeeded. |
 | `.verified` | `"verified"` | Verify flow succeeded. `verifyResult` is set when Link has a new proof (not for a proof already on file). |
-| `.pending` | `"pending"` | **Money may have moved**, but the result is unknown. Read the transfer by `transferId`, or wait for its webhook. Never has a `failureReason`. |
+| `.pending` | `"pending"` | **Money may have moved**, but the result is unknown. Read the transfer by `transferId`, or wait for its webhook. Comes with `status` `success` or `canceled`. Never has a `failureReason`. |
 | `.canceled` | `"canceled"` | The user closed Link. `failureReason` is `USER_CLOSED`. |
 | `.failed` | `"failed"` | An error, an expired session, a region block or an already used link. `failureReason` has Link's code, or is `nil` if Link has none. |
 
@@ -166,7 +166,9 @@ not answer, your app dismissing Link) end with only `status: .canceled`. A field
 Link sends with the wrong type, or empty, is `nil`.
 
 `status`: `success` means the user completed the target action. Anything else,
-including a session that ends with no status, is `canceled`. New statuses can be
+including a session that ends with no status, is `canceled`. `succeeded`,
+`withdrawal_requested` and `verified` come only with `success`, but `pending`
+can come with either status: check `outcome` before you treat `success` as done. New statuses can be
 added in minor versions, so a `switch` over `summary.status` needs a `default`
 branch.
 

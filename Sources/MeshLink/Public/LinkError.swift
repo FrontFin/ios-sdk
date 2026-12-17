@@ -48,6 +48,8 @@ public struct LinkExitStatus: RawRepresentable, Hashable, Sendable, CustomString
 /// money movement server-side, with Mesh webhooks or by reading the transfer.
 public struct LinkExitSummary: Sendable, Equatable {
     /// Legacy `success` / `canceled`. Unchanged; see ``outcome`` for more detail.
+    /// Outcome `pending` comes with either status, so check ``outcome`` before
+    /// you treat `success` as done.
     public let status: LinkExitStatus
     /// How the session ended, e.g. ``LinkExitOutcome/succeeded`` or
     /// ``LinkExitOutcome/pending``. `nil` when Link didn't say.
@@ -96,7 +98,7 @@ public struct LinkVerifyResult: Sendable, Equatable {
     public let message: String
     /// The wallet's signature over ``message``.
     public let signedMessageHash: String
-    /// When the proof was made, in milliseconds since 1970 (Unix epoch).
+    /// When Link saw the proof verified, in milliseconds since 1970 (Unix epoch).
     public let timeStamp: Double
     /// Always `true`: Link only sends a proof that verified.
     public let isVerified: Bool
