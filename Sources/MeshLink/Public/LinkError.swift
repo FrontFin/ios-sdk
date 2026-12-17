@@ -32,11 +32,86 @@ public struct LinkExitStatus: RawRepresentable, Hashable, Sendable, CustomString
 }
 
 /// Passed to `onExit` when the session ends normally.
+///
+/// `status` is always set. Every other field is optional: an older Link, Link's
+/// boot error screen, the OAuth callback and closes the SDK starts itself (the
+/// native close button, ``LinkSession/close()`` when Link doesn't answer, the
+/// host dismissing Link) send fewer of them, or none. A field Link sent with the
+/// wrong type, or as an empty string, is left `nil`.
+///
+/// `outcome`, `flow` and `failureReason` are plain strings, not enums: Link may
+/// add values, and an unknown value reaches you unchanged. Compare them with
+/// ``LinkExitOutcome``, ``LinkFlow`` and ``LinkFailureReason``, and keep a
+/// fallback for values you don't know.
+///
+/// **Never credit funds from this callback.** Use it to drive your UI; confirm
+/// money movement server-side, with Mesh webhooks or by reading the transfer.
 public struct LinkExitSummary: Sendable, Equatable {
+    /// Legacy `success` / `canceled`. Unchanged; see ``outcome`` for more detail.
     public let status: LinkExitStatus
+    /// How the session ended, e.g. ``LinkExitOutcome/succeeded`` or
+    /// ``LinkExitOutcome/pending``. `nil` when Link didn't say.
+    public let outcome: String?
+    /// The session's flow, e.g. ``LinkFlow/deposit``. `nil` when Link closed
+    /// before the session's options loaded, or didn't say.
+    public let flow: String?
+    /// The last Link screen the user saw, e.g. `"preview.submittingWallet"`.
+    public let step: String?
+    /// Why the session failed or was canceled, e.g.
+    /// ``LinkFailureReason/userClosed``. Only on outcome `failed` (when Link has
+    /// a known code) or `canceled`; never on `pending` or a success.
+    public let failureReason: String?
+    /// The transfer this session points at, when it has one. On `pending`, only
+    /// when this is the transfer whose result is unknown: read it by this ID, or
+    /// wait for its webhook.
+    public let transferId: String?
+    /// The signed proof from a verify flow. Only on outcome `verified`, and not
+    /// always: a proof already on file has no message or signature.
+    public let verifyResult: LinkVerifyResult?
 
-    public init(status: LinkExitStatus) {
+    public init(
+        status: LinkExitStatus,
+        outcome: String? = nil,
+        flow: String? = nil,
+        step: String? = nil,
+        failureReason: String? = nil,
+        transferId: String? = nil,
+        verifyResult: LinkVerifyResult? = nil
+    ) {
         self.status = status
+        self.outcome = outcome
+        self.flow = flow
+        self.step = step
+        self.failureReason = failureReason
+        self.transferId = transferId
+        self.verifyResult = verifyResult
+    }
+}
+
+/// The wallet's signed proof of address ownership, from a verify flow.
+public struct LinkVerifyResult: Sendable, Equatable {
+    /// The verified wallet address.
+    public let address: String
+    /// The message the wallet signed.
+    public let message: String
+    /// The wallet's signature over ``message``.
+    public let signedMessageHash: String
+    /// When the proof was made, in milliseconds since 1970 (Unix epoch).
+    public let timeStamp: Double
+    /// Always `true`: Link only sends a proof that verified.
+    public let isVerified: Bool
+
+    public init(address: String, message: String, signedMessageHash: String, timeStamp: Double, isVerified: Bool) {
+        self.address = address
+        self.message = message
+        self.signedMessageHash = signedMessageHash
+        self.timeStamp = timeStamp
+        self.isVerified = isVerified
+    }
+
+    /// ``timeStamp`` as a `Date`.
+    public var date: Date {
+        Date(timeIntervalSince1970: timeStamp / 1000)
     }
 }
 

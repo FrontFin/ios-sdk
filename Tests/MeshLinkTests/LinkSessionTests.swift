@@ -23,6 +23,20 @@ struct LinkSessionTests {
         #expect(captured?.message == "clientId is required.")
     }
 
+    @Test func keepsTheOneOutcomeInitializersSourceCompatible() {
+        // `onLoad` was added last with a default, so existing call sites, labeled
+        // or with trailing closures, still compile and fire no load.
+        var errors = 0
+        let trailing = LinkSession(token: " ", clientId: "c") { _ in } onError: { _ in errors += 1 }
+        trailing.present(from: UIViewController())
+        let withLoad = LinkSession(token: " ", clientId: "c", onExit: { _ in }, onError: { _ in errors += 1 }, onLoad: { _ in
+            Issue.record("onLoad must not fire for a session that never opened")
+        })
+        withLoad.present(from: UIViewController())
+        #expect(errors == 2)
+        #expect(LinkExitSummary(status: .canceled).outcome == nil)
+    }
+
     @Test func doesNotReportForValidValuesBeforePresenting() {
         // Creating the session performs no validation and fires no callback;
         // a blank value is only reported when the session is presented.

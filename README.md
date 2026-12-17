@@ -47,10 +47,14 @@ let session = LinkSession(
     clientId: clientId,
     options: LinkOptions(environment: .prod, theme: .system, language: "en"),
     onExit: { summary in
-        // summary.status is .success or .canceled
+        // summary.status is .success or .canceled; summary.outcome says more
+        // (see "Exit summary"). Drive your UI only: never credit funds here.
     },
     onError: { error in
         print(error.code) // .loadError / .loadTimeout / .sessionInterrupted
+    },
+    onLoad: { info in
+        // Optional. Link is on screen: info.mode "normal", info.tier 1.
     }
 )
 session.present(from: viewController)
@@ -79,7 +83,8 @@ struct DepositButton: View {
                 clientId: clientId,
                 options: LinkOptions(theme: .system),
                 onExit: { _ in },
-                onError: { _ in }
+                onError: { _ in },
+                onLoad: { _ in } // optional
             )
     }
 }
@@ -104,16 +109,78 @@ call `present`, the session ends at once with `onError` and code `.loadError`
 (message `"token is required."` or `"clientId is required."`), and Link is not
 shown.
 
-## Session status
+## Exit summary
 
-`success` means the user completed the target action (submitted a deposit or
-transfer, finished a verify-only or connect-only flow, confirmed a withdrawal,
-created a fiat ramp transfer). Anything else — including a session that ends with
-no status — is `canceled`. Use it to drive your UI, **never as proof of payment**:
-confirm the outcome server-side.
+> **Never credit funds from an SDK callback.** `onExit` tells your UI how the
+> session ended. It is not proof of payment. Confirm money movement on your
+> backend with Mesh webhooks, or by reading the transfer.
 
-New statuses can be added in minor versions, so a `switch` over
-`summary.status` needs a `default` branch.
+`onExit` gets a `LinkExitSummary`:
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `status` | `LinkExitStatus` | Always set. Legacy `success` / `canceled`, unchanged. |
+| `outcome` | `String?` | How the session ended. See below. |
+| `flow` | `String?` | `deposit`, `withdrawal`, `verify` or `read-only` (`LinkFlow`). `nil` if Link closed before the session loaded. |
+| `step` | `String?` | The last Link screen, e.g. `"preview.submittingWallet"`. |
+| `failureReason` | `String?` | Why it failed or was canceled (`LinkFailureReason`). |
+| `transferId` | `String?` | The transfer the session points at, when it has one. |
+| `verifyResult` | `LinkVerifyResult?` | Verify flow proof: `address`, `message`, `signedMessageHash`, `timeStamp` (epoch ms; `date` as a `Date`), `isVerified`. |
+
+`outcome` values (`LinkExitOutcome`):
+
+| Constant | Value | Meaning |
+| --- | --- | --- |
+| `.succeeded` | `"succeeded"` | Deposit (or read-only) flow succeeded. |
+| `.withdrawalRequested` | `"withdrawal_requested"` | Withdrawal flow succeeded. |
+| `.verified` | `"verified"` | Verify flow succeeded. `verifyResult` is set when Link has a new proof (not for a proof already on file). |
+| `.pending` | `"pending"` | **Money may have moved**, but the result is unknown. Read the transfer by `transferId`, or wait for its webhook. Never has a `failureReason`. |
+| `.canceled` | `"canceled"` | The user closed Link. `failureReason` is `USER_CLOSED`. |
+| `.failed` | `"failed"` | An error, an expired session, a region block or an already used link. `failureReason` has Link's code, or is `nil` if Link has none. |
+
+`outcome`, `flow` and `failureReason` are plain strings, not enums: Link can add
+values, and an unknown value reaches you unchanged. Compare them with the
+constants and keep a fallback:
+
+```swift
+switch summary.outcome {
+case LinkExitOutcome.succeeded?, LinkExitOutcome.withdrawalRequested?, LinkExitOutcome.verified?:
+    showDone()
+case LinkExitOutcome.pending?:
+    showProcessing() // your backend checks summary.transferId
+case LinkExitOutcome.failed?:
+    showError(summary.failureReason ?? "unknown")
+default:
+    showClosed() // canceled, an unknown value, or no outcome
+}
+```
+
+`LinkFailureReason` has a constant for every code Link sends today, e.g.
+`LinkFailureReason.sessionExpired` (`"SESSION_EXPIRED"`) or
+`LinkFailureReason.rampKycRequired` (`"RAMP.KYC_REQUIRED"`). The name is the code
+in lower camel case.
+
+Every field but `status` is optional. An older Link sends none of them, and
+sessions the SDK closes itself (the native close button, `close()` when Link does
+not answer, your app dismissing Link) end with only `status: .canceled`. A field
+Link sends with the wrong type, or empty, is `nil`.
+
+`status`: `success` means the user completed the target action. Anything else,
+including a session that ends with no status, is `canceled`. New statuses can be
+added in minor versions, so a `switch` over `summary.status` needs a `default`
+branch.
+
+## onLoad
+
+The optional `onLoad` fires once per session, the first time Link reports it has
+loaded, and never after `onExit` / `onError`. It gets a `LinkLoadInfo`:
+
+| Field | Type | Values |
+| --- | --- | --- |
+| `mode` | `String` | `"normal"` or `"backup"` (`LinkLoadMode`). Link sends `normal` today. |
+| `tier` | `Int` | `1` or `2`. Link sends `1` today. |
+
+An older Link sends no mode or tier; then `onLoad` gets `normal` / `1`.
 
 ## Errors
 
@@ -158,7 +225,8 @@ when you report an issue.
 [`Example/`](Example) is a SwiftUI app that wires up `.meshLink(...)`. It uses
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) — run `xcodegen generate` in
 `Example/` to produce the Xcode project, then open and run it. Paste a client ID
-and a session token to launch Link.
+and a session token to launch Link. After Link closes, it shows every `onExit`
+field, what the outcome means, and the `onLoad` mode and tier.
 
 ## Development
 
