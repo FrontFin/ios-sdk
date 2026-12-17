@@ -9,12 +9,16 @@ import Foundation
 /// - Close button: appears after ``Constants/closeButtonDelay`` until the page
 ///   on screen reports `loaded` (Link draws its own close). Each new page gets
 ///   the same delay. After the first `loaded` it also shows on a foreign page
-///   or a failed navigation, so the user always has a way out.
+///   or a failed navigation, so the user always has a way out. It also shows
+///   while the page on screen does not respond, because Link's own close
+///   cannot run then.
 struct LoadingChrome: Equatable {
     private(set) var isLoaderVisible = false
     private(set) var isCloseButtonVisible = false
     /// Link reported `loaded` over the bridge at least once this session.
     private(set) var isLoaded = false
+    /// The loaded page answers the heartbeat. A new page resets it.
+    private(set) var isPageResponsive = true
     /// The page on screen reported `loaded`. A new page clears it.
     private var isPageLoaded = false
 
@@ -43,6 +47,7 @@ struct LoadingChrome: Equatable {
     /// an error page or no URL.
     mutating func pageCommitted(onLinkOrigin: Bool) {
         isPageLoaded = false
+        isPageResponsive = true
         if onLinkOrigin {
             isLinkPageCommitted = true
             isLoaderVisible = false
@@ -60,6 +65,7 @@ struct LoadingChrome: Equatable {
     mutating func linkLoaded() {
         isLoaded = true
         isPageLoaded = true
+        isPageResponsive = true
         isNavigationFailed = false
         isLoaderVisible = false
         isCloseButtonVisible = false
@@ -71,6 +77,29 @@ struct LoadingChrome: Equatable {
         isCloseButtonVisible = true
     }
 
+    /// The loaded page stopped answering the heartbeat. Link's own close cannot
+    /// run, so show the native one.
+    mutating func pageUnresponsive() {
+        guard !isEnded, isPageLoaded else {
+            return
+        }
+        isPageResponsive = false
+        isCloseButtonVisible = true
+    }
+
+    /// The page answers again. `isPageLoaded` means the page on screen is
+    /// Link's own: only Link's main frame can report `loaded`, and a new commit
+    /// clears it. So the close button follows the failed-navigation rule only.
+    mutating func pageResponsive() {
+        guard !isEnded else {
+            return
+        }
+        isPageResponsive = true
+        if isLoaded, isPageLoaded {
+            isCloseButtonVisible = isNavigationFailed
+        }
+    }
+
     /// The session delivered its outcome; nothing appears from now on.
     mutating func ended() {
         isEnded = true
@@ -79,7 +108,7 @@ struct LoadingChrome: Equatable {
 
     private mutating func updateCloseButtonAfterLoad(onLinkOrigin: Bool) {
         if isLoaded {
-            isCloseButtonVisible = isNavigationFailed || !onLinkOrigin
+            isCloseButtonVisible = isNavigationFailed || !onLinkOrigin || !isPageResponsive
         }
     }
 }
