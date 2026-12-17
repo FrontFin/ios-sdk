@@ -332,10 +332,21 @@ extension LinkViewController: WKScriptMessageHandler {
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard !done, message.name == scriptHandlerName, isFromLink(message.frameInfo) else {
+        guard message.name == scriptHandlerName, isFromLink(message.frameInfo),
+              let bridgeMessage = BridgeMessage.parse(message.body)
+        else {
             return
         }
-        switch BridgeMessage.parse(message.body) {
+        handle(bridgeMessage)
+    }
+
+    /// Acts on a message from Link's main frame. Nothing once the session has
+    /// ended; `onLoad` only for the first `loaded`.
+    func handle(_ message: BridgeMessage) {
+        guard !done else {
+            return
+        }
+        switch message {
         case let .close(summary):
             finish(.exit(summary))
         case let .loaded(info):
@@ -348,8 +359,6 @@ extension LinkViewController: WKScriptMessageHandler {
                 reportedLoad = true
                 onLoad(info)
             }
-        case nil:
-            break
         }
     }
 }
