@@ -245,7 +245,8 @@ final class LinkViewController: UIViewController {
     private func startHeartbeat() {
         // Trust the live state here, in case a notification was missed.
         if isInBackground {
-            _ = heartbeat.pause()
+            // Also cancels a tick that is still queued from the last page.
+            pauseHeartbeat()
         } else {
             _ = heartbeat.resume()
         }
