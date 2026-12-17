@@ -7,7 +7,7 @@ struct PageHeartbeatTests {
     @Test func firstTickSendsPing() {
         var heartbeat = PageHeartbeat()
         let action = heartbeat.tick()
-        #expect(action == .sendPing)
+        #expect(action == .sendPing(id: 0))
     }
 
     @Test func secondTickWithoutPongMarksUnresponsive() {
@@ -20,25 +20,25 @@ struct PageHeartbeatTests {
     @Test func pongBetweenTicksKeepsPageResponsive() {
         var heartbeat = PageHeartbeat()
         _ = heartbeat.tick()
-        let recovered = heartbeat.pong()
+        let recovered = heartbeat.pong(id: 0)
         let next = heartbeat.tick()
         #expect(!recovered)
-        #expect(next == .sendPing)
-        _ = heartbeat.pong()
+        #expect(next == .sendPing(id: 1))
+        _ = heartbeat.pong(id: 1)
         let afterThat = heartbeat.tick()
-        #expect(afterThat == .sendPing)
+        #expect(afterThat == .sendPing(id: 2))
     }
 
     @Test func pongAfterFlaggedReportsRecoveryOnce() {
         var heartbeat = PageHeartbeat()
         _ = heartbeat.tick()
         _ = heartbeat.tick()
-        let first = heartbeat.pong()
-        let second = heartbeat.pong()
+        let first = heartbeat.pong(id: 0)
+        let second = heartbeat.pong(id: 0)
         let next = heartbeat.tick()
         #expect(first)
         #expect(!second)
-        #expect(next == .sendPing)
+        #expect(next == .sendPing(id: 1))
     }
 
     @Test func stillBlockedPageStaysFlagged() {
@@ -55,7 +55,7 @@ struct PageHeartbeatTests {
         _ = heartbeat.tick()
         heartbeat.stop()
         let action = heartbeat.tick()
-        #expect(action == .sendPing)
+        #expect(action == .sendPing(id: 1))
     }
 
     @Test func stopClearsFlag() {
@@ -63,10 +63,60 @@ struct PageHeartbeatTests {
         _ = heartbeat.tick()
         _ = heartbeat.tick()
         heartbeat.stop()
-        let recovered = heartbeat.pong()
+        let recovered = heartbeat.pong(id: 0)
         let next = heartbeat.tick()
         #expect(!recovered)
-        #expect(next == .sendPing)
+        #expect(next == .sendPing(id: 1))
+    }
+
+    // MARK: - Stale replies
+
+    @Test func stalePongAfterRestartChangesNothing() {
+        var heartbeat = PageHeartbeat()
+        _ = heartbeat.start()
+        let first = heartbeat.tick()
+        heartbeat.stop()
+        _ = heartbeat.start()
+        let second = heartbeat.tick()
+        let stale = heartbeat.pong(id: pingID(first))
+        let next = heartbeat.tick()
+        #expect(pingID(first) != pingID(second))
+        #expect(!stale)
+        #expect(next == .markUnresponsive)
+    }
+
+    @Test func stalePongDoesNotClearFlaggedPage() {
+        var heartbeat = PageHeartbeat()
+        _ = heartbeat.start()
+        let first = heartbeat.tick()
+        heartbeat.stop()
+        _ = heartbeat.start()
+        let second = heartbeat.tick()
+        let flagged = heartbeat.tick()
+        let stale = heartbeat.pong(id: pingID(first))
+        let recovered = heartbeat.pong(id: pingID(second))
+        #expect(flagged == .markUnresponsive)
+        #expect(!stale)
+        #expect(recovered)
+    }
+
+    @Test func matchingPongRecoversAndNextPingGetsNewID() {
+        var heartbeat = PageHeartbeat()
+        let first = heartbeat.tick()
+        _ = heartbeat.tick()
+        let recovered = heartbeat.pong(id: pingID(first))
+        let next = heartbeat.tick()
+        #expect(recovered)
+        #expect(next != .markUnresponsive)
+        #expect(pingID(next) != pingID(first))
+    }
+
+    private func pingID(_ action: PageHeartbeat.Action) -> Int {
+        guard case .sendPing(let id) = action else {
+            Issue.record("Expected sendPing, got \(action)")
+            return -1
+        }
+        return id
     }
 
     // MARK: - Run and pause state
@@ -151,7 +201,7 @@ struct PageHeartbeatTests {
         _ = heartbeat.tick()
         _ = heartbeat.pause()
         _ = heartbeat.resume()
-        let recovered = heartbeat.pong()
+        let recovered = heartbeat.pong(id: 0)
         #expect(recovered)
     }
 }

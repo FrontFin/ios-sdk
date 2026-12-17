@@ -1,33 +1,41 @@
 /// Tracks whether the page answers a ping. Pure state with no timers: the view
-/// controller calls ``tick()`` on a schedule and ``pong()`` when a ping returns.
+/// controller calls ``tick()`` on a schedule and ``pong(id:)`` when a ping returns.
 ///
 /// A page that blocks its main thread cannot answer. Its ping stays in flight,
 /// so the next tick flags the page as unresponsive.
 struct PageHeartbeat {
-    enum Action {
-        /// Send a ping and wait for the answer.
-        case sendPing
+    enum Action: Equatable {
+        /// Send a ping with this id and wait for the answer.
+        case sendPing(id: Int)
         /// The last ping got no answer.
         case markUnresponsive
     }
 
-    private var pingInFlight = false
+    private var pingInFlight: Int?
+    /// Only grows and never resets, so an id from an earlier start never matches.
+    private var nextPingID = 0
     private var flaggedUnresponsive = false
 
     mutating func tick() -> Action {
-        if pingInFlight {
+        if pingInFlight != nil {
             flaggedUnresponsive = true
             return .markUnresponsive
         }
-        pingInFlight = true
-        return .sendPing
+        let id = nextPingID
+        nextPingID += 1
+        pingInFlight = id
+        return .sendPing(id: id)
     }
 
-    /// A ping returned. True only when the page was flagged, so the caller
-    /// knows the page is responsive again.
-    mutating func pong() -> Bool {
+    /// A ping returned. Ignores an id that is not the ping in flight, such as a
+    /// late reply from an old page. True only when the page was flagged, so the
+    /// caller knows the page is responsive again.
+    mutating func pong(id: Int) -> Bool {
+        guard id == pingInFlight else {
+            return false
+        }
         let recovered = flaggedUnresponsive
-        pingInFlight = false
+        pingInFlight = nil
         flaggedUnresponsive = false
         return recovered
     }
@@ -68,7 +76,7 @@ struct PageHeartbeat {
     }
 
     private mutating func clearPing() {
-        pingInFlight = false
+        pingInFlight = nil
         flaggedUnresponsive = false
     }
 }

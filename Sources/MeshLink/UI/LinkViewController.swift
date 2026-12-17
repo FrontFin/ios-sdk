@@ -28,6 +28,8 @@ final class LinkViewController: UIViewController {
     private var closing = false
     private var chrome = LoadingChrome()
     private var heartbeat = PageHeartbeat()
+    /// Link's last known scene. A full-screen cover can leave the view with no window.
+    private weak var linkScene: UIWindowScene?
 
     private var loadWork: DispatchWorkItem?
     private var graceWork: DispatchWorkItem?
@@ -82,6 +84,11 @@ final class LinkViewController: UIViewController {
         startLoadTimer()
         startChromeTimers()
         webView.load(URLRequest(url: url))
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        linkScene = view.window?.windowScene
     }
 
     /// The host dismissed Link, or something below it (logout swapping the UI, a
@@ -259,9 +266,13 @@ final class LinkViewController: UIViewController {
         heartbeat.stop()
     }
 
+    private var currentScene: UIWindowScene? {
+        view.window?.windowScene ?? linkScene
+    }
+
     /// Link's scene is in the background. With no scene, the app state decides.
     private var isInBackground: Bool {
-        if let scene = view.window?.windowScene {
+        if let scene = currentScene {
             return scene.activationState == .background
         }
         return UIApplication.shared.applicationState == .background
@@ -302,19 +313,19 @@ final class LinkViewController: UIViewController {
     }
 
     @objc private func appDidEnterBackground() {
-        if view.window?.windowScene == nil {
+        if currentScene == nil {
             pauseHeartbeat()
         }
     }
 
     @objc private func appWillEnterForeground() {
-        if view.window?.windowScene == nil {
+        if currentScene == nil {
             resumeHeartbeat()
         }
     }
 
     private func isLinkScene(_ notification: Notification) -> Bool {
-        (notification.object as? UIScene) === view.window?.windowScene
+        (notification.object as? UIScene) === currentScene
     }
 
     private func pauseHeartbeat() {
@@ -337,10 +348,11 @@ final class LinkViewController: UIViewController {
             return
         }
         switch heartbeat.tick() {
-        case .sendPing:
+        case .sendPing(let id):
             webView?.evaluateJavaScript("true;") { [weak self] _, _ in
+                // A blocked page never completes the call, so even an error means it is not stuck.
                 // The completion handler runs on the main thread.
-                MainActor.assumeIsolated { self?.heartbeatPong() }
+                MainActor.assumeIsolated { self?.heartbeatPong(id: id) }
             }
         case .markUnresponsive:
             updateChrome { $0.pageUnresponsive() }
@@ -348,11 +360,11 @@ final class LinkViewController: UIViewController {
         scheduleHeartbeatTick()
     }
 
-    private func heartbeatPong() {
+    private func heartbeatPong(id: Int) {
         guard !done else {
             return
         }
-        if heartbeat.pong() {
+        if heartbeat.pong(id: id) {
             updateChrome { $0.pageResponsive() }
         }
     }
