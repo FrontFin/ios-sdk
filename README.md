@@ -26,7 +26,7 @@ https://github.com/FrontFin/ios-sdk
 or in a `Package.swift`:
 
 ```swift
-.package(url: "https://github.com/FrontFin/ios-sdk.git", from: "1.0.0")
+.package(url: "https://github.com/FrontFin/ios-sdk.git", from: "1.1.0")
 ```
 
 then add `MeshLink` to your target's dependencies.
@@ -217,7 +217,7 @@ return to it afterwards.
 
 ## SDK version
 
-`MeshLinkSDK.version` is the SDK's version string (e.g. `"1.0.0"`). Include it
+`MeshLinkSDK.version` is the SDK's version string (e.g. `"1.1.0"`). Include it
 when you report an issue.
 
 ## Example app
