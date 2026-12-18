@@ -11,14 +11,19 @@ import UIKit
 ///     token: sessionToken,
 ///     clientId: clientId,
 ///     options: LinkOptions(environment: .prod, theme: .system, language: "en"),
-///     onExit: { summary in /* summary.status: .success | .canceled */ },
-///     onError: { error in print(error.code) }
+///     onExit: { summary in /* summary.status, summary.outcome, summary.transferId */ },
+///     onError: { error in print(error.code) },
+///     onLoad: { info in /* Link is on screen */ }
 /// )
 /// session.present(from: viewController)
 /// ```
 ///
 /// Exactly one of `onExit` / `onError` is called per session, exactly once, on
 /// the main actor. After it fires the session is finished and cannot reopen.
+/// `onLoad` is optional and fires at most once, before either of them.
+///
+/// Never credit funds from a callback: confirm money movement server-side, with
+/// Mesh webhooks or by reading the transfer.
 ///
 /// You don't need to keep a reference to the session: Link keeps it alive while
 /// it is on screen. Keep one only to call ``close()``.
@@ -33,6 +38,7 @@ public final class LinkSession {
     private let options: LinkOptions
     private let onExit: @MainActor (LinkExitSummary) -> Void
     private let onError: @MainActor (LinkError) -> Void
+    private let onLoad: (@MainActor (LinkLoadInfo) -> Void)?
 
     private weak var controller: LinkViewController?
     private var finished = false
@@ -47,18 +53,22 @@ public final class LinkSession {
     ///   - onExit: Called once when the session ends normally.
     ///   - onError: Called once when Link can't be shown or can't continue —
     ///     including when `token` or `clientId` is blank (``LinkErrorCode/loadError``).
+    ///   - onLoad: Called once, the first time Link reports it has loaded, with
+    ///     its mode and tier. Not called if the session ends first.
     public init(
         token: String,
         clientId: String,
         options: LinkOptions = LinkOptions(),
         onExit: @escaping @MainActor (LinkExitSummary) -> Void,
-        onError: @escaping @MainActor (LinkError) -> Void
+        onError: @escaping @MainActor (LinkError) -> Void,
+        onLoad: (@MainActor (LinkLoadInfo) -> Void)? = nil
     ) {
         self.token = token
         self.clientId = clientId
         self.options = options
         self.onExit = onExit
         self.onError = onError
+        self.onLoad = onLoad
     }
 
     /// Present Link full screen from `presenter`. A no-op once the session has
@@ -141,11 +151,18 @@ public final class LinkSession {
             }
         }
         switch outcome {
-        case let .exit(status):
-            onExit(LinkExitSummary(status: status))
+        case let .exit(summary):
+            onExit(summary)
         case let .error(error):
             onError(error)
         }
+    }
+
+    private func reportLoad(_ info: LinkLoadInfo) {
+        guard !finished else {
+            return
+        }
+        onLoad?(info)
     }
 
     /// Builds Link's controller, with the native UI matching the theme Link will
@@ -162,9 +179,16 @@ public final class LinkSession {
         let isDark = LinkThemeResolver.isDark(theme: options.theme, token: token, isDarkAppearance: deviceIsDark)
         // Captured strongly on purpose: the presented controller keeps the session
         // alive, so an integrator need not store it. No cycle — `controller` is weak.
-        return LinkViewController(built: built, isDark: isDark) { outcome in
-            self.deliver(outcome)
-        }
+        return LinkViewController(
+            built: built,
+            isDark: isDark,
+            onLoad: { info in
+                self.reportLoad(info)
+            },
+            onOutcome: { outcome in
+                self.deliver(outcome)
+            }
+        )
     }
 
     /// The device appearance, not the host app's: a host override — UIKit's

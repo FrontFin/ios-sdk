@@ -12,22 +12,22 @@ struct BridgeMessageTests {
     ])
     func readsCloseStatusFromPayload(_ label: String, _ status: String, _ expected: LinkExitStatus) {
         let json = "{\"type\":\"close\",\"payload\":{\"status\":\"\(status)\"}}"
-        #expect(BridgeMessage.parse(json) == .close(status: expected), "\(label)")
+        #expect(BridgeMessage.parse(json) == .close(LinkExitSummary(status: expected)), "\(label)")
     }
 
     @Test func readsCloseWithoutPayloadAsCanceled() {
-        #expect(BridgeMessage.parse("{\"type\":\"close\"}") == .close(status: .canceled))
-        #expect(BridgeMessage.parse("{\"type\":\"close\",\"payload\":null}") == .close(status: .canceled))
+        #expect(BridgeMessage.parse("{\"type\":\"close\"}") == .close(LinkExitSummary(status: .canceled)))
+        #expect(BridgeMessage.parse("{\"type\":\"close\",\"payload\":null}") == .close(LinkExitSummary(status: .canceled)))
     }
 
     @Test func readsLoaded() {
-        #expect(BridgeMessage.parse("{\"type\":\"loaded\"}") == .loaded)
+        #expect(BridgeMessage.parse("{\"type\":\"loaded\"}") == .loaded(LinkLoadInfo(mode: "normal", tier: 1)))
     }
 
     @Test func acceptsAnAlreadyParsedDictionary() {
-        #expect(BridgeMessage.parse(["type": "loaded"]) == .loaded)
+        #expect(BridgeMessage.parse(["type": "loaded"]) == .loaded(LinkLoadInfo()))
         let close: [String: Any] = ["type": "close", "payload": ["status": "success"]]
-        #expect(BridgeMessage.parse(close) == .close(status: .success))
+        #expect(BridgeMessage.parse(close) == .close(LinkExitSummary(status: .success)))
     }
 
     @Test(arguments: [
