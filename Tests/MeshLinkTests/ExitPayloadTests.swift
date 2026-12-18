@@ -65,14 +65,14 @@ struct ExitPayloadTests {
         let summary = close(#"{"page":"error","status":"canceled","outcome":"failed","flow":"deposit","failureReason":"RAMP.KYC_REQUIRED"}"#)
         #expect(summary?.status == .canceled)
         #expect(summary?.outcome == LinkExitOutcome.failed)
-        #expect(summary?.failureReason == LinkFailureReason.rampKycRequired)
+        #expect(summary?.failureReason == "RAMP.KYC_REQUIRED")
     }
 
     @Test func readsACancelAndPending() {
         let canceled = close(#"{"page":"home","status":"canceled","outcome":"canceled","flow":"withdrawal","failureReason":"USER_CLOSED"}"#)
         #expect(canceled?.outcome == LinkExitOutcome.canceled)
         #expect(canceled?.flow == LinkFlow.withdrawal)
-        #expect(canceled?.failureReason == LinkFailureReason.userClosed)
+        #expect(canceled?.failureReason == "USER_CLOSED")
 
         let pending = close(#"{"page":"x","status":"canceled","outcome":"pending","flow":"deposit","transferId":"tr_9"}"#)
         #expect(pending?.outcome == LinkExitOutcome.pending)
@@ -207,19 +207,6 @@ struct ExitPayloadTests {
         ] == ["succeeded", "withdrawal_requested", "verified", "pending", "canceled", "failed"])
         #expect([LinkFlow.deposit, LinkFlow.withdrawal, LinkFlow.verify, LinkFlow.readOnly]
             == ["deposit", "withdrawal", "verify", "read-only"])
-        #expect(LinkFailureReason.userClosed == "USER_CLOSED")
-        #expect(LinkFailureReason.internal == "INTERNAL")
-        #expect(LinkFailureReason.subscriptionNotEnabled == "SUBSCRIPTION.NOT_ENABLED")
-    }
-
-    @Test func listsEveryKnownFailureReasonOnce() {
-        // USER_CLOSED plus the 199 codes Link can send on `failed`.
-        #expect(LinkFailureReason.all.count == 200)
-        #expect(Set(LinkFailureReason.all).count == 200)
-        // Wire codes are upper case, dot-separated namespaces allowed.
-        for code in LinkFailureReason.all {
-            #expect(code == code.uppercased(), "\(code)")
-        }
     }
 
     @Test func matchesConstantsInASwitch() {

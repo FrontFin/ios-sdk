@@ -42,9 +42,9 @@ public struct LinkExitStatus: RawRepresentable, Hashable, Sendable, CustomString
 /// as an empty string, is left `nil`.
 ///
 /// `outcome`, `flow` and `failureReason` are plain strings, not enums: Link may
-/// add values, and an unknown value reaches you unchanged. Compare them with
-/// ``LinkExitOutcome``, ``LinkFlow`` and ``LinkFailureReason``, and keep a
-/// fallback for values you don't know.
+/// add values, and an unknown value reaches you unchanged. Compare `outcome` and
+/// `flow` with ``LinkExitOutcome`` and ``LinkFlow``, and keep a fallback for
+/// values you don't know.
 ///
 /// **Never credit funds from this callback.** Use it to drive your UI; confirm
 /// money movement server-side, with Mesh webhooks or by reading the transfer.
@@ -61,9 +61,10 @@ public struct LinkExitSummary: Sendable, Equatable {
     public let flow: String?
     /// The last Link screen the user saw, e.g. `"preview.submittingWallet"`.
     public let step: String?
-    /// Why the session failed or was canceled, e.g.
-    /// ``LinkFailureReason/userClosed``. Only on outcome `failed` (when Link has
-    /// a known code) or `canceled`; never on `pending` or a success.
+    /// Why the session failed or was canceled: `"USER_CLOSED"` on outcome
+    /// `canceled`, or Link's error code on `failed`, e.g. `"SESSION_EXPIRED"`
+    /// (missing when Link has no known code). Never on `pending` or a success.
+    /// Link adds codes over time, so treat an unknown one as a generic failure.
     public let failureReason: String?
     /// The transfer this session points at, when it has one. On `pending`, only
     /// when this is the transfer whose result is unknown: read it by this ID, or

@@ -123,7 +123,7 @@ shown.
 | `outcome` | `String?` | How the session ended. See below. |
 | `flow` | `String?` | `deposit`, `withdrawal`, `verify` or `read-only` (`LinkFlow`). `nil` if Link closed before the session loaded. |
 | `step` | `String?` | The last Link screen, e.g. `"preview.submittingWallet"`. |
-| `failureReason` | `String?` | Why it failed or was canceled (`LinkFailureReason`). |
+| `failureReason` | `String?` | Why it failed or was canceled: `"USER_CLOSED"` on `canceled`, or Link's error code on `failed`, e.g. `"SESSION_EXPIRED"`. |
 | `transferId` | `String?` | The transfer the session points at, when it has one. |
 | `verifyResult` | `LinkVerifyResult?` | Verify flow proof: `address`, `message`, `signedMessageHash` (the wallet's signature), `timeStamp` (when Link saw it verified, epoch ms; `date` as a `Date`), `isVerified` (always `true`). |
 
@@ -155,10 +155,8 @@ default:
 }
 ```
 
-`LinkFailureReason` has a constant for every code Link sends today, e.g.
-`LinkFailureReason.sessionExpired` (`"SESSION_EXPIRED"`) or
-`LinkFailureReason.rampKycRequired` (`"RAMP.KYC_REQUIRED"`). The name is the code
-in lower camel case.
+`failureReason` has no constants: Link adds codes over time. Log it, and treat a
+code you don't handle as a generic failure.
 
 Every field but `status` is optional. An older Link sends none of them. The
 native close button and `session.close()` ask Link to close, and Link's answer

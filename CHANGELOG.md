@@ -8,7 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Added
 - `onExit` now tells you more about how the session ended. `LinkExitSummary` has new optional fields: `outcome`, `flow`, `step`, `failureReason`, `transferId` and `verifyResult`. They are `nil` with an older Link.
-- `outcome`, `flow` and `failureReason` are plain strings, so new values from Link never break your app. Compare them with the new `LinkExitOutcome`, `LinkFlow` and `LinkFailureReason` constants.
+- `outcome`, `flow` and `failureReason` are plain strings, so new values from Link never break your app. Compare `outcome` and `flow` with the new `LinkExitOutcome` and `LinkFlow` constants.
 - Optional `onLoad` callback on `LinkSession` and `.meshLink(...)`, with Link's `mode` and `tier` (`LinkLoadInfo`). It fires once per session.
 - README: never credit funds from an SDK callback; use webhooks.
 
