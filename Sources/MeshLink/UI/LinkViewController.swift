@@ -5,8 +5,11 @@ import WebKit
 /// The outcome a session produces. Exactly one is delivered, exactly once
 /// (solution design §2.3).
 enum LinkOutcome {
-    case exit(LinkExitStatus)
+    case exit(LinkExitSummary)
     case error(LinkError)
+
+    /// A session that ended without Link reporting how: nothing but `canceled`.
+    static let canceled = LinkOutcome.exit(LinkExitSummary(status: .canceled))
 }
 
 /// Hosts the `WKWebView` that shows Link full screen, speaks the bridge, routes
@@ -18,6 +21,7 @@ final class LinkViewController: UIViewController {
     let built: LinkURLBuilder.Built
     let isDark: Bool
     private let onOutcome: (LinkOutcome) -> Void
+    private let onLoad: (LinkLoadInfo) -> Void
 
     private var webView: WKWebView?
     private var closeButton: CloseButton?
@@ -26,6 +30,8 @@ final class LinkViewController: UIViewController {
     private var done = false
     private var hasCommittedMainFrame = false
     private var closing = false
+    /// `onLoad` fires once per session, on Link's first `loaded`.
+    private var reportedLoad = false
     private var chrome = LoadingChrome()
 
     private var loadWork: DispatchWorkItem?
@@ -34,9 +40,15 @@ final class LinkViewController: UIViewController {
     private var loaderWork: DispatchWorkItem?
     private var livenessWork: DispatchWorkItem?
 
-    init(built: LinkURLBuilder.Built, isDark: Bool, onOutcome: @escaping (LinkOutcome) -> Void) {
+    init(
+        built: LinkURLBuilder.Built,
+        isDark: Bool,
+        onLoad: @escaping (LinkLoadInfo) -> Void = { _ in },
+        onOutcome: @escaping (LinkOutcome) -> Void
+    ) {
         self.built = built
         self.isDark = isDark
+        self.onLoad = onLoad
         self.onOutcome = onOutcome
         super.init(nibName: nil, bundle: nil)
         // Keep system UI inside Link (keyboard, WebView controls) on the resolved
@@ -92,7 +104,7 @@ final class LinkViewController: UIViewController {
             return
         }
         if isBeingDismissed || presentingViewController == nil {
-            finish(.exit(.canceled))
+            finish(.canceled)
             return
         }
         // Still presented: Link is covered by something full screen (a camera
@@ -101,7 +113,7 @@ final class LinkViewController: UIViewController {
         // `self` is captured strongly so the controller survives until then.
         DispatchQueue.main.async { [self] in
             if !done, presentingViewController == nil {
-                finish(.exit(.canceled))
+                finish(.canceled)
             }
         }
     }
@@ -201,7 +213,7 @@ final class LinkViewController: UIViewController {
         cancel(&loadWork)
         webView?.evaluateJavaScript(ScriptBuilder.closeRequestedScript(), completionHandler: nil)
         graceWork = schedule(after: Constants.closeGrace) { [weak self] in
-            self?.finish(.exit(.canceled))
+            self?.finish(.canceled)
         }
     }
 
@@ -279,7 +291,7 @@ final class LinkViewController: UIViewController {
     /// Once the host has asked to close, it was promised `onExit`; a WebView that
     /// fails during the grace period can no longer answer, so end it as canceled.
     private func fail(_ code: LinkErrorCode, _ message: String) {
-        finish(closing ? .exit(.canceled) : .error(LinkError(code: code, message: message)))
+        finish(closing ? .canceled : .error(LinkError(code: code, message: message)))
     }
 
     private func finish(_ outcome: LinkOutcome) {
@@ -343,13 +355,24 @@ extension LinkViewController: WKScriptMessageHandler {
         _ userContentController: WKUserContentController,
         didReceive message: WKScriptMessage
     ) {
-        guard !done, message.name == scriptHandlerName, isFromLink(message.frameInfo) else {
+        guard message.name == scriptHandlerName, isFromLink(message.frameInfo),
+              let bridgeMessage = BridgeMessage.parse(message.body)
+        else {
             return
         }
-        switch BridgeMessage.parse(message.body) {
-        case let .close(status):
-            finish(.exit(status))
-        case .loaded:
+        handle(bridgeMessage)
+    }
+
+    /// Acts on a message from Link's main frame. Nothing once the session has
+    /// ended; `onLoad` only for the first `loaded`.
+    func handle(_ message: BridgeMessage) {
+        guard !done else {
+            return
+        }
+        switch message {
+        case let .close(summary):
+            finish(.exit(summary))
+        case let .loaded(info):
             cancel(&loadWork)
             cancel(&closeButtonWork)
             cancel(&loaderWork)
@@ -357,8 +380,10 @@ extension LinkViewController: WKScriptMessageHandler {
             stopLivenessCheck()
             checkLinkResponds()
             webView?.evaluateJavaScript(ScriptBuilder.sdkSpecsScript(version: SDKVersion.current), completionHandler: nil)
-        case nil:
-            break
+            if !reportedLoad {
+                reportedLoad = true
+                onLoad(info)
+            }
         }
     }
 }

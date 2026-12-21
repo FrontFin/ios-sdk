@@ -4,10 +4,18 @@ All notable changes to the Mesh Link iOS SDK are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 1.0.4
+## 1.1.1
 
 ### Fixed
 - If a page inside Link stops responding, the close button shows again.
+
+## 1.1.0
+
+### Added
+- `onExit` now tells you more about how the session ended. `LinkExitSummary` has new optional fields: `outcome`, `flow`, `step`, `failureReason`, `transferId` and `verifyResult`. They are `nil` with an older Link.
+- `outcome`, `flow` and `failureReason` are plain strings, so new values from Link never break your app. Compare `outcome` and `flow` with the new `LinkExitOutcome` and `LinkFlow` constants.
+- Optional `onLoad` callback on `LinkSession` and `.meshLink(...)`, with Link's `mode` and `tier` (`LinkLoadInfo`). It fires once per session.
+- README: never credit funds from an SDK callback; use webhooks.
 
 ## 1.0.3
 

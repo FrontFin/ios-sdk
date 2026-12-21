@@ -1,6 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 import Testing
+import WebKit
 
 @testable import MeshLink
 
@@ -21,6 +22,81 @@ struct LinkSessionTests {
         session.present(from: UIViewController())
         #expect(captured?.code == .loadError)
         #expect(captured?.message == "clientId is required.")
+    }
+
+    @Test func keepsTheOneOutcomeInitializersSourceCompatible() {
+        // `onLoad` was added last with a default, so existing call sites, labeled
+        // or with trailing closures, still compile and fire no load.
+        var errors = 0
+        let trailing = LinkSession(token: " ", clientId: "c") { _ in } onError: { _ in errors += 1 }
+        trailing.present(from: UIViewController())
+        let withLoad = LinkSession(token: " ", clientId: "c", onExit: { _ in }, onError: { _ in errors += 1 }, onLoad: { _ in
+            Issue.record("onLoad must not fire for a session that never opened")
+        })
+        withLoad.present(from: UIViewController())
+        #expect(errors == 2)
+        #expect(LinkExitSummary(status: .canceled).outcome == nil)
+    }
+
+    /// What a session reported, in order.
+    private final class Recorder {
+        var events: [String] = []
+        var loads: [LinkLoadInfo] = []
+        var exits: [LinkExitSummary] = []
+    }
+
+    /// A session and its controller, wired as `present` wires them, with Link's
+    /// bridge messages fed straight to the controller.
+    private func liveSession(_ recorder: Recorder) throws -> LinkViewController {
+        let session = LinkSession(
+            token: "t",
+            clientId: "c",
+            onExit: { recorder.exits.append($0); recorder.events.append("exit") },
+            onError: { _ in recorder.events.append("error") },
+            onLoad: { recorder.loads.append($0); recorder.events.append("load") }
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        return try #require(session.makeController(token: "t", clientId: "c", in: window))
+    }
+
+    @Test func reportsTheFirstLoadedOnceWithItsInfo() throws {
+        let recorder = Recorder()
+        let controller = try liveSession(recorder)
+        controller.handle(.loaded(LinkLoadInfo(mode: LinkLoadMode.backup, tier: 2)))
+        controller.handle(.loaded(LinkLoadInfo()))
+        controller.handle(.loaded(LinkLoadInfo()))
+        #expect(recorder.loads == [LinkLoadInfo(mode: LinkLoadMode.backup, tier: 2)])
+        #expect(recorder.events == ["load"])
+    }
+
+    @Test func passesTheCloseSummaryToOnExitAfterOnLoad() throws {
+        let recorder = Recorder()
+        let controller = try liveSession(recorder)
+        let summary = LinkExitSummary(status: .canceled, outcome: LinkExitOutcome.pending, flow: LinkFlow.deposit, transferId: "tr_1")
+        controller.handle(.loaded(LinkLoadInfo()))
+        controller.handle(.close(summary))
+        #expect(recorder.exits == [summary])
+        #expect(recorder.events == ["load", "exit"])
+    }
+
+    @Test func reportsNothingAfterExit() throws {
+        let recorder = Recorder()
+        let controller = try liveSession(recorder)
+        controller.handle(.close(LinkExitSummary(status: .success, outcome: LinkExitOutcome.succeeded)))
+        controller.handle(.loaded(LinkLoadInfo()))
+        controller.handle(.close(LinkExitSummary(status: .canceled)))
+        #expect(recorder.loads.isEmpty)
+        #expect(recorder.exits == [LinkExitSummary(status: .success, outcome: LinkExitOutcome.succeeded)])
+        #expect(recorder.events == ["exit"])
+    }
+
+    @Test func reportsNothingAfterError() throws {
+        let recorder = Recorder()
+        let controller = try liveSession(recorder)
+        controller.webViewWebContentProcessDidTerminate(WKWebView())
+        controller.handle(.loaded(LinkLoadInfo()))
+        controller.handle(.close(LinkExitSummary(status: .success)))
+        #expect(recorder.events == ["error"])
     }
 
     @Test func doesNotReportForValidValuesBeforePresenting() {

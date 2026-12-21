@@ -15,6 +15,7 @@ struct ContentView: View {
 
     @State private var showLink = false
     @State private var lastResult: String?
+    @State private var lastLoad: String?
 
     var body: some View {
         NavigationView {
@@ -42,11 +43,16 @@ struct ContentView: View {
                 }
 
                 Section("Result") {
+                    if let lastLoad {
+                        Text(lastLoad).font(.footnote).foregroundStyle(.secondary)
+                    }
                     Text(lastResult ?? "No result yet").font(.footnote).foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
 
                 Section {
                     Button {
+                        lastLoad = nil
                         showLink = true
                     } label: {
                         Text("Open Link")
@@ -70,10 +76,13 @@ struct ContentView: View {
                     displayFiatCurrency: displayFiatCurrency.isEmpty ? nil : displayFiatCurrency
                 ),
                 onExit: { summary in
-                    lastResult = "Exit: \(summary.status == .success ? "success" : "canceled")"
+                    lastResult = describe(summary)
                 },
                 onError: { error in
                     lastResult = "Error: \(error.code.rawValue) — \(error.message)"
+                },
+                onLoad: { info in
+                    lastLoad = "Loaded: mode \(info.mode), tier \(info.tier)"
                 }
             )
         }
@@ -81,6 +90,42 @@ struct ContentView: View {
         // shows a split layout on iPad).
         .navigationViewStyle(.stack)
     }
+}
+
+/// Every field `onExit` got, under a line saying what the outcome means. For a
+/// demo only: never credit funds from an SDK callback, use Mesh webhooks.
+private func describe(_ summary: LinkExitSummary) -> String {
+    let meaning = switch summary.outcome {
+    case LinkExitOutcome.succeeded?: "Succeeded (deposit or read-only)"
+    case LinkExitOutcome.withdrawalRequested?: "Withdrawal requested"
+    case LinkExitOutcome.verified?: "Verified"
+    case LinkExitOutcome.pending?: "Pending: money may have moved, check the transfer"
+    case LinkExitOutcome.canceled?: "Canceled by the user"
+    case LinkExitOutcome.failed?: "Failed"
+    case let other?: "Unknown outcome \"\(other)\""
+    case nil: "No outcome (older Link, or Link did not answer the close)"
+    }
+    var lines = ["Exit: \(meaning)", "status: \(summary.status.rawValue)"]
+    let fields: [(String, String?)] = [
+        ("outcome", summary.outcome),
+        ("flow", summary.flow),
+        ("step", summary.step),
+        ("failureReason", summary.failureReason),
+        ("transferId", summary.transferId)
+    ]
+    for (name, value) in fields {
+        if let value {
+            lines.append("\(name): \(value)")
+        }
+    }
+    if let proof = summary.verifyResult {
+        lines.append("verifyResult.address: \(proof.address)")
+        lines.append("verifyResult.message: \(proof.message)")
+        lines.append("verifyResult.signedMessageHash: \(proof.signedMessageHash)")
+        lines.append("verifyResult.timeStamp: \(proof.timeStamp.formatted(.number.grouping(.never))) (\(proof.date.formatted()))")
+        lines.append("verifyResult.isVerified: \(proof.isVerified)")
+    }
+    return lines.joined(separator: "\n")
 }
 
 extension Color {

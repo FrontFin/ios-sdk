@@ -11,20 +11,22 @@ public extension View {
     ///     token: token,
     ///     clientId: clientId,
     ///     options: LinkOptions(theme: .system),
-    ///     onExit: { summary in showLink = false },
-    ///     onError: { _ in showLink = false }
+    ///     onExit: { summary in print(summary.outcome ?? summary.status.rawValue) },
+    ///     onError: { error in print(error.code) }
     /// )
     /// ```
     ///
     /// Exactly one of `onExit` / `onError` fires per session; `isPresented` is
-    /// set back to `false` for you when the session ends.
+    /// set back to `false` for you when the session ends. The optional `onLoad`
+    /// fires at most once, when Link has loaded.
     func meshLink(
         isPresented: Binding<Bool>,
         token: String,
         clientId: String,
         options: LinkOptions = LinkOptions(),
         onExit: @escaping @MainActor (LinkExitSummary) -> Void,
-        onError: @escaping @MainActor (LinkError) -> Void
+        onError: @escaping @MainActor (LinkError) -> Void,
+        onLoad: (@MainActor (LinkLoadInfo) -> Void)? = nil
     ) -> some View {
         background(
             MeshLinkPresenter(
@@ -33,7 +35,8 @@ public extension View {
                 clientId: clientId,
                 options: options,
                 onExit: onExit,
-                onError: onError
+                onError: onError,
+                onLoad: onLoad
             )
         )
     }
@@ -48,6 +51,7 @@ private struct MeshLinkPresenter: UIViewControllerRepresentable {
     let options: LinkOptions
     let onExit: @MainActor (LinkExitSummary) -> Void
     let onError: @MainActor (LinkError) -> Void
+    let onLoad: (@MainActor (LinkLoadInfo) -> Void)?
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -115,6 +119,9 @@ private struct MeshLinkPresenter: UIViewControllerRepresentable {
                 onError: { error in
                     self.finish()
                     self.parent.onError(error)
+                },
+                onLoad: { info in
+                    self.parent.onLoad?(info)
                 }
             )
             self.session = session
