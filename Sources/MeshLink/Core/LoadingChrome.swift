@@ -85,8 +85,8 @@ struct LoadingChrome: Equatable {
         isCloseButtonVisible = true
     }
 
-    /// Link answers again. An answer from an old page is ignored: a new commit
-    /// clears `isPageLoaded`, so only the page that reported `loaded` counts.
+    /// Link answers again. An answer between a new page commit and its `loaded`
+    /// is ignored. After `loaded`, any answer counts, also one from the old page.
     /// The close button then follows the failed-navigation rule only.
     mutating func linkResponds() {
         guard !isEnded, isPageLoaded else {

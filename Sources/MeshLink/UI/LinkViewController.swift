@@ -39,6 +39,10 @@ final class LinkViewController: UIViewController {
     private var closeButtonWork: DispatchWorkItem?
     private var loaderWork: DispatchWorkItem?
     private var livenessWork: DispatchWorkItem?
+    /// iOS suspends the WebKit process in the background, so the liveness check
+    /// cannot get an answer there. It waits and starts again on return.
+    private var isAppInBackground = false
+    private var resumesLivenessOnForeground = false
 
     init(
         built: LinkURLBuilder.Built,
@@ -88,6 +92,7 @@ final class LinkViewController: UIViewController {
 
         addLoader()
         addCloseButton()
+        observeAppLifecycle()
 
         startLoadTimer()
         startChromeTimers()
@@ -260,8 +265,52 @@ final class LinkViewController: UIViewController {
         }
     }
 
+    private func startLivenessCheck() {
+        stopLivenessCheck()
+        if isAppInBackground {
+            resumesLivenessOnForeground = true
+        } else {
+            checkLinkResponds()
+        }
+    }
+
     private func stopLivenessCheck() {
         cancel(&livenessWork)
+        resumesLivenessOnForeground = false
+    }
+
+    // MARK: - App lifecycle
+
+    /// Selector observers are removed automatically when the controller is freed.
+    private func observeAppLifecycle() {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(appDidEnterBackground),
+            name: UIApplication.didEnterBackgroundNotification, object: nil
+        )
+        center.addObserver(
+            self, selector: #selector(appWillEnterForeground),
+            name: UIApplication.willEnterForegroundNotification, object: nil
+        )
+    }
+
+    @objc private func appDidEnterBackground() {
+        isAppInBackground = true
+        guard livenessWork != nil else {
+            return
+        }
+        stopLivenessCheck()
+        resumesLivenessOnForeground = true
+    }
+
+    /// A fresh check gives Link a full interval after return to answer.
+    @objc private func appWillEnterForeground() {
+        isAppInBackground = false
+        guard resumesLivenessOnForeground else {
+            return
+        }
+        resumesLivenessOnForeground = false
+        checkLinkResponds()
     }
 
     private func schedule(after seconds: TimeInterval, _ block: @escaping () -> Void) -> DispatchWorkItem {
@@ -377,8 +426,7 @@ extension LinkViewController: WKScriptMessageHandler {
             cancel(&closeButtonWork)
             cancel(&loaderWork)
             updateChrome { $0.linkLoaded() }
-            stopLivenessCheck()
-            checkLinkResponds()
+            startLivenessCheck()
             webView?.evaluateJavaScript(ScriptBuilder.sdkSpecsScript(version: SDKVersion.current), completionHandler: nil)
             if !reportedLoad {
                 reportedLoad = true
