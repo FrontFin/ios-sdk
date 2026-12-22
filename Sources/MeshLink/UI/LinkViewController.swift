@@ -40,8 +40,11 @@ final class LinkViewController: UIViewController {
     private var loaderWork: DispatchWorkItem?
     private var livenessWork: DispatchWorkItem?
     /// iOS suspends the WebKit process in the background, so the liveness check
-    /// cannot get an answer there. It waits and starts again on return.
-    private var isAppInBackground = false
+    /// cannot get an answer there. It waits and starts again on return. Read live,
+    /// so it is also correct when Link opens while the app is in the background.
+    private var isAppInBackground: Bool {
+        UIApplication.shared.applicationState == .background
+    }
     private var resumesLivenessOnForeground = false
 
     init(
@@ -295,7 +298,6 @@ final class LinkViewController: UIViewController {
     }
 
     @objc private func appDidEnterBackground() {
-        isAppInBackground = true
         guard livenessWork != nil else {
             return
         }
@@ -305,7 +307,6 @@ final class LinkViewController: UIViewController {
 
     /// A fresh check gives Link a full interval after return to answer.
     @objc private func appWillEnterForeground() {
-        isAppInBackground = false
         guard resumesLivenessOnForeground else {
             return
         }
