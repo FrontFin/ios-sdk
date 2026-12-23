@@ -246,9 +246,8 @@ The SDK version lives in both [`VERSION`](VERSION) and
 [`Sources/MeshLink/Version.swift`](Sources/MeshLink/Version.swift); CI fails
 when they disagree. Bump both with the `bump-version` skill
 ([`.claude/commands/bump-version.md`](.claude/commands/bump-version.md)). SPM
-resolves git tags, so the GitHub Release (tag `X.Y.Z`) is the publication. There is
-no release workflow yet: after the version-bump PR merges, push tag `X.Y.Z` on
-`main` and create the GitHub Release by hand.
+resolves git tags, so the tag `X.Y.Z` is the publication. To release, see
+[RELEASE.md](RELEASE.md).
 
 ## License
 
