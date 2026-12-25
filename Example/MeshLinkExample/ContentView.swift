@@ -3,7 +3,8 @@ import SwiftUI
 
 /// A minimal tester for Mesh Link: paste a client ID and a session token
 /// (minted on your backend — never ship the client secret in an app), optionally
-/// pick a language and environment, and open Link.
+/// pick a language and environment, and open Link. A `mfs-ios://link?token=…`
+/// test link (mesh-link-token-cli, `--app mfs-ios`) fills the form and opens Link.
 struct ContentView: View {
     @State private var clientId = ""
     @State private var token = ""
@@ -16,6 +17,8 @@ struct ContentView: View {
     @State private var showLink = false
     @State private var lastResult: String?
     @State private var lastLoad: String?
+    /// A test link arrived while Link was open: open it once that session ends.
+    @State private var reopenAfterExit = false
 
     var body: some View {
         NavigationView {
@@ -77,9 +80,11 @@ struct ContentView: View {
                 ),
                 onExit: { summary in
                     lastResult = describe(summary)
+                    reopenIfPending()
                 },
                 onError: { error in
                     lastResult = "Error: \(error.code.rawValue) — \(error.message)"
+                    reopenIfPending()
                 },
                 onLoad: { info in
                     lastLoad = "Loaded: mode \(info.mode), tier \(info.tier)"
@@ -89,6 +94,49 @@ struct ContentView: View {
         // Single-column stack on every device (iOS 15's NavigationView otherwise
         // shows a split layout on iPad).
         .navigationViewStyle(.stack)
+        .onOpenURL(perform: open)
+    }
+
+    /// Fills the form from a test link and opens Link. While a session is on
+    /// screen the new one waits until that session ends: `.meshLink` cannot close
+    /// Link while Link covers its view. Any other URL (a wallet or exchange
+    /// returning the user) only brings the app back; an open session resumes.
+    private func open(_ url: URL) {
+        guard let link = IncomingLink(url: url) else {
+            return
+        }
+        clientId = link.clientId
+        token = link.token
+        environment = link.environment
+        lastLoad = nil
+        if showLink {
+            reopenAfterExit = true
+        } else {
+            showLink = true
+        }
+    }
+
+    private func reopenIfPending() {
+        guard reopenAfterExit else {
+            return
+        }
+        reopenAfterExit = false
+        presentWhenDismissed()
+    }
+
+    /// Opens Link once the closed session has finished dismissing: UIKit drops a
+    /// presentation made mid-transition. Gives up after about two seconds.
+    private func presentWhenDismissed(attempts: Int = 20) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            let root = UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+                .first
+            if root?.presentedViewController == nil || attempts <= 0 {
+                showLink = true
+            } else {
+                presentWhenDismissed(attempts: attempts - 1)
+            }
+        }
     }
 }
 
