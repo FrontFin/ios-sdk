@@ -19,6 +19,15 @@ targets:
     dependencies:
       - package: MeshLink
         product: MeshLink
+    # Test deep link mfs-ios://link?token=<link token>, sent by
+    # mesh-link-token-cli as the mfs-ios app (see README.md). XcodeGen writes
+    # this Info.plist; Xcode merges the INFOPLIST_KEY_ settings into it.
+    info:
+      path: MeshLinkExample/Info.plist
+      properties:
+        CFBundleURLTypes:
+          - CFBundleURLName: com.meshpay.ios.example.test
+            CFBundleURLSchemes: [mfs-ios]
     # DEVELOPMENT_TEAM comes from the untracked Config/Local.xcconfig.
     configFiles:
       Debug: Config/Signing.xcconfig
